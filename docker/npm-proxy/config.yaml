@@ -1,0 +1,53 @@
+# securedev-npm-proxy: Verdaccio as a read-only npm cache behind the package gateway.
+# Nobody may publish, unpublish or sign up; no web UI; no audit endpoint. Holds no credentials.
+
+storage: /verdaccio/storage/data
+plugins: /verdaccio/plugins
+
+# Tarball URLs point at the gateway: http://packages/npm/<name>/-/<file>.tgz
+url_prefix: /npm/
+
+listen: 0.0.0.0:4873
+
+web:
+  enable: false
+
+auth:
+  htpasswd:
+    file: /verdaccio/storage/htpasswd
+    # -1 = no sign-ups at all ("npm adduser"/"npm login" can never create an account).
+    max_users: -1
+
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+    timeout: 60s
+    # Metadata is refreshed after 10 minutes; when the internet is down, the cached copy is served.
+    maxage: 10m
+    cache: true
+
+packages:
+  '@*/*':
+    access: $all
+    # A group nobody can be in (there are no users): publish and unpublish are always refused.
+    publish: securedev-nobody
+    unpublish: securedev-nobody
+    proxy: npmjs
+  '**':
+    access: $all
+    publish: securedev-nobody
+    unpublish: securedev-nobody
+    proxy: npmjs
+
+publish:
+  allow_offline: false
+
+middlewares:
+  audit:
+    enabled: false
+
+server:
+  keepAliveTimeout: 60
+
+# Warnings only: request lines (paths, client addresses) are logged by the gateway, not here.
+log: { type: stdout, format: json, level: warn }

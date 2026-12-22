@@ -1,0 +1,109 @@
+# Rendered at start (only ${GATEWAY_*} values are replaced; nginx's own $variables stay as they are).
+
+# Docker's embedded DNS, resolved per request: the gateway starts even before Verdaccio or the internet is up.
+resolver 127.0.0.11 valid=30s ipv6=off;
+resolver_timeout 5s;
+
+limit_req_zone $binary_remote_addr zone=per_source:10m rate=${GATEWAY_REQUESTS_PER_SECOND}r/s;
+limit_req_status 429;
+limit_conn_zone $binary_remote_addr zone=per_source_connections:10m;
+limit_conn_status 429;
+
+proxy_cache_path /var/cache/securedev-gateway/crates levels=1:2 keys_zone=crates:20m
+                 max_size=${GATEWAY_CRATES_CACHE_MAX_SIZE} inactive=365d use_temp_path=off;
+
+server {
+    listen 80 default_server;
+    server_name _;
+
+    # The path as the client sent it (decoded, no query), kept for the access log: the /npm/ and /crates/
+    # locations rewrite $uri internally, and SecureDev's request log maps packages from the ORIGINAL path.
+    set $securedev_request_path $uri;
+
+    # Downloads only: no publish, unpublish, login, audit or any other write.
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
+    client_max_body_size 1k;
+
+    # Generous on purpose: npm/pnpm fire hundreds of requests at once. Only proxied requests count; answers the
+    # gateway gives itself (405, 404, /healthz, the crates config) return before the limit is checked.
+    limit_req zone=per_source burst=${GATEWAY_REQUEST_BURST} nodelay;
+    limit_conn per_source_connections ${GATEWAY_CONNECTIONS_PER_SOURCE};
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # ---------- npm (pnpm and yarn use the same registry) → Verdaccio ----------
+    location /npm/ {
+        set $npm_upstream verdaccio:4873;
+        # nginx forwards the decoded path: npm's "@scope%2fname" reaches Verdaccio as "@scope/name", which it
+        # accepts (the raw "%2f" form arrived as "invalid package"). The query string is kept.
+        rewrite ^/npm(/.*)$ $1 break;
+        proxy_pass http://$npm_upstream;
+        include /etc/nginx/securedev-proxy-headers.conf;
+        # Verdaccio builds tarball URLs from these: http://packages/npm/...
+        proxy_set_header Host packages;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_read_timeout 120s;
+    }
+
+    # ---------- crates.io sparse index (index.crates.io) ----------
+    # The index config points downloads at the gateway; there is no "api", so cargo cannot publish or log in.
+    location = /crates/index/config.json {
+        default_type application/json;
+        return 200 '{"dl":"http://packages/crates/dl"}';
+    }
+
+    location /crates/index/ {
+        set $crates_index_host index.crates.io;
+        rewrite ^/crates/index/(.*)$ /$1 break;
+        proxy_pass https://$crates_index_host;
+        include /etc/nginx/securedev-proxy-headers.conf;
+        proxy_set_header Host index.crates.io;
+        proxy_ssl_server_name on;
+        proxy_ssl_name index.crates.io;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 4;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+        proxy_cache crates;
+        proxy_cache_key "index$uri";
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_cache_valid 200 404 1m;
+        # Offline or upstream trouble: serve what is cached.
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_lock on;
+    }
+
+    # ---------- crate downloads (static.crates.io), immutable ----------
+    location ~ "^/crates/dl/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9.+-]{1,64})/download$" {
+        set $crates_static_host static.crates.io;
+        set $crate_name $1;
+        set $crate_version $2;
+        rewrite ^ /crates/$crate_name/$crate_name-$crate_version.crate break;
+        proxy_pass https://$crates_static_host;
+        include /etc/nginx/securedev-proxy-headers.conf;
+        proxy_set_header Host static.crates.io;
+        proxy_ssl_server_name on;
+        proxy_ssl_name static.crates.io;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 4;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+        proxy_cache crates;
+        proxy_cache_key "dl/$crate_name/$crate_version";
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_cache_valid 200 365d;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_lock on;
+    }
+
+    # Nothing else: git, GitHub or arbitrary tarball URLs have no route.
+    location / {
+        return 404;
+    }
+}

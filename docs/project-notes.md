@@ -1,0 +1,99 @@
+# SecureDev — project notes
+
+Compact memory of decisions and state. Full details live in `backend/api-tests/feature-<x>-status.md`.
+No history, logs or test output here. Keep under ~150 lines.
+
+## Architecture decisions (current)
+- Backend: Spring Boot 4.1 / Java 21 / Maven, package `com.securedev.backend`, MySQL `secureDev` (Hibernate
+  `ddl-auto=update` until Flyway), H2 in tests. Virtual threads on.
+- Sign-in with GitHub OAuth (session cookie `JSESSIONID`); repo access through the GitHub App (installation
+  tokens, never stored); GitHub is only called by the server.
+- One bare mirror per project; each workspace is a work tree WITHOUT `.git` (git data in a separate store); folder
+  members get a sparse checkout of their shared folder; root build files are read-only for folder members.
+- All file paths go through `WorkspacePathResolver` (no escape, hidden `.git`/`node_modules`, member scope, no
+  `./..` segments) — checks only, no disk. Since C2 every list/read/save/create runs INSIDE the workspace container as
+  `dev` through the image's file helper (`openat2` RESOLVE_BENEATH; writes never through a link → 400 "This path goes
+  through a link; edit it in the terminal"; reads follow links inside /workspace and the resolved path is re-checked).
+  A stopped container is started first; one on an older image is recreated first (terminals closed: "SecureDev was
+  updated — reopen the terminal"). First run per server: helper self-test (openat2/renameat2); unsupported → every
+  file operation 503 "kernel too old" + one ERROR log; image without the helper (126/127) → fixed 503. Every
+  save/create waits on the workspace git lock.
+- Host git on a work tree (status, diff, commit, discard, update, sparse/build-file sync, branch) runs while the
+  workspace container is paused (`WorkspaceWorkTreeGuard`, lstat check of the folders, unpause in finally, start-up
+  recovery); container start, shell open and helper runs take the same per-workspace lock.
+- Workspace containers: one per workspace, non-root `dev` (1000), read-only root, cap-drop ALL, limits, no git/curl;
+  the only network is the workspace's internal network (package gateway; preview gateway only while a preview is
+  open). Spec fingerprint includes the image content ID.
+- Every Docker object carries `managed-by=securedev` + `securedev.instance=<id>` (`local` in the app,
+  `test-<uuid>` in tests; scheduling off in tests).
+- Audit: counts, sizes, statuses and durations; file-operation audits (save/create/rename/delete/discard/access denied) may add
+  the workspace-relative path; never content, commands, env values, headers, cookies or tokens.
+- In-memory state (per server instance): read/write limits, terminal tickets, preview state, rerun cooldown,
+  pending default-branch updates (→ Redis/shared store in J).
+- Errors: `ResponseStatusException` → `GlobalApiExceptionHandler`, fixed safe messages; it now passes exception
+  headers (e.g. `Retry-After` from `TooManyRequestsException`).
+
+## Features
+- **A** Sign-in (GitHub OAuth) — done.
+- **B** Projects, members, shared folders — done.
+- **C** Workspaces + file explorer/read/save — done (create/rename/delete → C2).
+- **D** GitHub App installation tokens — done.
+- **E** Performance: mirrors, bounded workers, virtual threads — done.
+- **F** Branches, commits, push, PRs — done (status: feature-f-status.md).
+- **G** GitHub webhooks (signed, deduplicated) — done (feature-g-status.md).
+- **H** Anti-leak: read limits, bulk-read detection, security events — done (feature-h-status.md).
+- **I** Browser terminal (one-time tickets, hardened containers, mise toolchains, build files) — done.
+- **K** Update from main, notifications, announcements, If-Match safe saves — done.
+- **I2** Packages without internet: nginx package gateway + Verdaccio npm cache, crates cache — done.
+- **I3** Project services (mongo/redis/mysql/postgres, digest-pinned), dev env values, setup commands — done.
+- **I4** App preview: own origin `<id>.preview.localhost:8081`, ticket → host-only cookie, locked nginx preview
+  gateway (key + edge net + exact targets), HMR WebSockets; per-project switch, off by default — done.
+- **C2** Create/rename/delete files and folders + "run setup again" — in progress:
+  - Part 1 done (checkpoint passed): `POST …/files/content?path=` (201 + ETag), `POST …/files/folders?path=`;
+    shared path checks (`./..` now 400 for read/save too); 5 MB text limit shared with save.
+  - Part 2 reported at Checkpoint 2: `POST …/workspaces/{id}/setup-runs` (own user; 409 nothing to
+    run / running; 1 per 60 s, 10 per hour, 429 + Retry-After; attempt number in the log; audit
+    `WORKSPACE_SETUP_RERUN_REQUESTED`); service failure reasons stored (`workspace_service_failures`);
+    per-user write limit 20/s, burst 100 (save + create).
+  - Security fix (C2-B1/B2/B3 host check-then-write race, G3 host git, B4, G4) built: file helper in the image,
+    pause around host git. Checkpoint 3 next; then Part 3 rename/delete on the helper.
+- **T** Pre-push test gate — pending.
+- **J** Hardening — pending (list below).
+- Then: frontend, then VPS deployment.
+
+## Open gaps / decisions
+- **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
+- **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
+- **Flyway:** schema still created by Hibernate (includes G-O4 rename).
+- **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
+- **Project invites while a project is disabled:** decide whether that is wanted (I2).
+- **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.
+- **I4 notes:** Vite needs `--host 0.0.0.0` (ignores `HOST`); 30 s ticket must be opened at once.
+- **Frontend rule (C2):** do not poll the changes list frequently (it pauses the container); refresh on actions and
+  on focus.
+- **C2 link rule:** a write through a symlinked folder (or onto a link) inside /workspace is a 400 "This path goes
+  through a link; edit it in the terminal"; reads still follow links that stay inside /workspace.
+
+## J (hardening) — one line each
+- Production previews on a separate registrable domain; refuse to start if the preview suffix is under the API domain.
+- Wildcard TLS for previews (`https`, Secure `__Host-` cookie); listener behind the TLS proxy.
+- In-memory state → Redis/shared store (limits, tickets, previews, cooldowns, pending updates).
+- Per-workspace preview gateway option (instead of one shared gateway).
+- Rootless Docker on the VPS with a uid-mapping check; seccomp/AppArmor review; optional gVisor.
+- Linux ownership: package storage uid 101/10001, service data uid 999, preview gateway config uid 101; work-tree
+  files written by host git still need uid 1000 (the file API already writes as dev inside the container).
+- Docker address pools (one network per workspace).
+- Proxy and service-data size limits / cleanup (~300 MB mongo per workspace); package request retention edge case.
+- mise installer downloads still go direct (I-O4); mongosh signature check (today version + SHA256).
+- mysql:8 / postgres:16 real-Docker tests + password env; postgres data-folder ownership.
+- Base image size (1.89 GB; tauri 2.82 GB).
+- `adopt-unlabelled=true` → turn off once no unlabelled objects remain.
+- Logging review: generated-password startup line, cap `GITHUB_WEBHOOK_REJECTED` audit rows, confirm no secrets in logs.
+- 90-day notification cleanup; duplicate-notification race log noise.
+- Preview: source-exposure limits, filter tool-internal ports, WebSocket counts in audit, preview for owner/shared links (if wanted).
+- Per-user limits across workspaces (containers, setups, previews).
+- Verify the helper on the real x86_64 VPS (openat2 needs Linux 5.6+) before go-live; amd64 emulation on the Mac lacks
+  openat2 (there every file operation answers 503, by design).
+- C2 leftovers: setup/preview/terminal execs started during a git pause fail (terminal open waits; setup/preview
+  execs do not); file operations do not count as container activity (idle stop then restart on the next operation);
+  the backend needs Docker at start-up (helper image check); reads are capped at 5 MB.

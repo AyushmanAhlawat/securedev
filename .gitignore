@@ -1,0 +1,27 @@
+# --- Secrets: never committed ---
+.env
+.env.*
+*.pem
+.api-test-session*
+.mysql-readonly.cnf
+backups/
+
+# --- Data the app creates at run time (in backend/; docker/preview-gateway is source, not data) ---
+/backend/data/
+/backend/workspaces/
+/backend/git-workspace-stores/
+/backend/git-mirrors/
+/backend/workspace-caches/
+/backend/service-data/
+/backend/preview-gateway/
+/backend/package-store/
+/backend/toolchain-store/
+
+# --- Build output, dependencies, IDE, OS ---
+target/
+node_modules/
+.idea/
+*.iml
+*.log
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,114 @@
+# SecureDev images
+
+| Image | Folder | What it is |
+|---|---|---|
+| `securedev-base:1` | `base/` | L0: Ubuntu 24.04, user `dev` (1000:1000), build tools, `python3`, one pinned `mise`, DB clients for project services (`psql`, `mysql`, `redis-cli` from apt by name; `mongosh` pinned + SHA256-checked). No languages, no git/ssh/curl/wget/sudo, no setuid files. The file helper `/usr/local/libexec/securedev-files` (Feature C2, root-owned 0755, label `securedev.files-helper`). |
+| `securedev-base-tauri:1` | `base-tauri/` | L0b: `securedev-base:1` + the Linux libraries Tauri v2 needs (webkit2gtk 4.1, gtk3, appindicator, rsvg, xdo). |
+| `securedev-installer:1` | `installer/` | ONLY for the short-lived mise installer container: `securedev-base:1` + `curl` (rustup's installer downloads with curl). Never used for workspace containers. |
+| `securedev-package-gateway:1` | `package-gateway/` | Feature I2: nginx (non-root, uid 101). The ONLY thing a workspace container can reach (DNS name `packages`). GET/HEAD only (everything else 405), per-source rate limit (429), JSON access log (time, source, method, path, status; never headers). `/npm/` → Verdaccio, `/crates/` → its own crates.io cache. |
+| `securedev-npm-proxy:1` | `npm-proxy/` | Feature I2: Verdaccio (MIT, non-root uid 10001) as a read-only npm cache. No publish/unpublish/sign-up, no web UI, no audit endpoint. Reachable only from the gateway. |
+
+Ubuntu 24.04 is pinned by digest in `base/Dockerfile` (both stages). To move to a newer Ubuntu, replace
+the digest on both `FROM` lines and rebuild all three images.
+
+Languages are never baked in. They come read-only from the toolchain store (L1), which `mise` fills
+on the server in a short-lived installer container.
+
+## Build
+
+From the `securedev/` folder (the build context is only the image's own folder):
+
+```sh
+docker build -t securedev-base:1 --label securedev.image=base docker/base
+docker build -t securedev-base-tauri:1 --label securedev.image=base-tauri docker/base-tauri
+docker build -t securedev-installer:1 --label securedev.image=installer docker/installer
+```
+
+Build `securedev-base:1` first: the other two start from it.
+
+After building the base, record the installed DB client versions in its label (a label-only step: nothing is
+reinstalled, so the label always matches what is in the image):
+
+```sh
+CLIENTS="$(docker run --rm --network none securedev-base:1 cat /etc/securedev/clients)"
+printf 'FROM securedev-base:1\n' | docker build -t securedev-base:1 --label securedev.image=base \
+  --label "securedev.clients=$CLIENTS" -
+docker image inspect --format '{{index .Config.Labels "securedev.clients"}}' securedev-base:1
+```
+
+### File helper (Feature C2)
+
+`base/files-helper/` is a small Go program (standard library only, static, `CGO_ENABLED=0`) that does every list,
+read, save and create of SecureDev's file API **inside** the workspace container as `dev`. Every path is resolved from
+`/workspace` with `openat2(RESOLVE_BENEATH | NO_MAGICLINKS | NO_XDEV)`; writes add `RESOLVE_NO_SYMLINKS`. Argv only
+(never a shell), content on stdin, NUL-separated output, fixed exit codes (see `main.go`). `self-test` checks that
+the kernel has `openat2`/`renameat2` (exit 22 if not: Linux < 5.6, or amd64 emulation on an arm64 Mac); the backend
+runs it once per server and answers 503 for file operations if it fails. Saves are atomic (new file
+in the same folder, fsync, rename over the old one, old mode kept).
+
+- Built in the `files-helper-build` stage with ONE Go toolchain pinned by version + SHA256 per architecture
+  (`GO_VERSION`, `GO_SHA256_ARM64/AMD64`, from go.dev/dl), cross-compiled for the target architecture, `go vet`
+  first, no network while compiling (`GOPROXY=off`, `GOTOOLCHAIN=local`).
+- `FILES_HELPER_VERSION` is built into the binary AND set as the label `securedev.files-helper`. The backend refuses to
+  start when an image's label is older than it expects (`WorkspaceFileHelperImageCheck`): raise both together when the
+  helper's protocol changes, rebuild `securedev-base:1` and then `securedev-base-tauri:1`.
+- The build fails unless the helper is root-owned 0755 and reports the expected version.
+- amd64 check on an arm64 Mac: `docker build --platform linux/amd64 -t securedev-base-amd64-test:1 docker/base`, then
+  `mvn test -Dtest=FileHelperKernelDockerTest -Dsecuredev.test.base-image=securedev-base-amd64-test:1`. Emulation has
+  no `openat2`, so this proves the 503 path only; the amd64 helper itself must be verified on a real x86_64 Linux.
+
+The apt clients are pinned by package name + the Ubuntu digest (exact patch versions vanish from the archive).
+`mongosh` is pinned by version and SHA256 (`MONGOSH_VERSION`, `MONGOSH_SHA256_ARM64/X64`; recorded when the
+version was chosen). A rebuilt image (same name, new content) recreates workspace containers on their next start.
+
+### Package gateway and npm proxy (Feature I2)
+
+Both start from public images pinned by digest (`FROM name:tag@sha256:...`). Resolve the digest of the tag,
+put it on the `FROM` line, then build:
+
+```sh
+docker buildx imagetools inspect nginxinc/nginx-unprivileged:stable-alpine --format '{{json .Manifest.Digest}}'
+docker buildx imagetools inspect verdaccio/verdaccio:6 --format '{{json .Manifest.Digest}}'
+docker build -t securedev-package-gateway:1 --label securedev.image=package-gateway docker/package-gateway
+docker build -t securedev-npm-proxy:1 --label securedev.image=npm-proxy docker/npm-proxy
+```
+
+SecureDev starts both itself (never by hand in production): read-only root filesystem, all capabilities dropped,
+no-new-privileges, CPU/memory/process limits, labels `managed-by=securedev` + `securedev.role`, and only the
+storage folder (`securedev.packages.storage-root-directory`) writable.
+
+Networks (created by SecureDev, labelled `managed-by=securedev`):
+
+| Network | Internal | Members |
+|---|---|---|
+| `securedev-egress` | no (internet) | gateway, Verdaccio |
+| `securedev-packages-backend` | yes | gateway, Verdaccio (alias `verdaccio`) |
+| one per workspace | yes | that workspace container + the gateway (alias `packages`) |
+
+Workspace containers never share a network, and have no route anywhere but the gateway.
+
+The base build downloads one pinned mise release from GitHub and checks it against the release's
+published `SHASUMS256.txt`; the build fails on a mismatch. To also pin the hash itself, copy the line
+for your architecture from that file and pass it:
+
+```sh
+docker build -t securedev-base:1 --label securedev.image=base \
+  --build-arg MISE_SHA256=<sha256 of mise-v2026.10.1-linux-arm64> docker/base
+```
+
+Change the mise version with `--build-arg MISE_VERSION=<version without the v>`.
+
+## Check
+
+```sh
+docker image ls 'securedev-base*'
+docker run --rm --network none securedev-base:1 bash -c 'id; ls -l /usr/local/bin/mise; psql --version; mysql --version; redis-cli --version; mongosh --version; for t in git curl wget ssh sudo; do command -v $t >/dev/null && echo "FOUND $t" || echo "absent $t"; done'
+```
+
+Run the same check on `securedev-base-tauri:1`. Expected for both: `uid=1000(dev) gid=1000(dev)`, the mise
+binary, the four client versions, and `absent` on every tool line. (`securedev-installer:1` has curl on purpose.)
+
+Do not run `mise --version` / `mise version` on the server: that command always contacts
+mise.jdx.dev to look for updates (no setting turns it off in 2026.10.1). Every other mise command
+runs with `MISE_DISABLE_UPDATE_WARNING=1` and `MISE_AUTO_UPDATE=false` (set in the image and again by
+SecureDev), and workspace containers also get `MISE_OFFLINE=1` and no network.
