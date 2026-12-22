@@ -1,122 +1,81 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect } from "react";
+import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration, useLocation } from "react-router-dom";
+import { MarketingLayout } from "@/components/layout/marketing-layout";
+import { LandingPage } from "@/pages/landing-page";
+import { PricingPage } from "@/pages/pricing-page";
+import { FeaturesPage } from "@/pages/features-page";
+import { HowItWorksPage } from "@/pages/how-it-works-page";
+import { GetStartedPage } from "@/pages/get-started-page";
+import { ContactPage } from "@/pages/contact-page";
+import { LoginPage } from "@/pages/login-page";
+import { LoginVerifyPage } from "@/pages/login-verify-page";
+import { SignUpPage } from "@/pages/signup-page";
+import { VerifyEmailPage } from "@/pages/verify-email-page";
+import { CompanyDetailsPage } from "@/pages/company-details-page";
+import { AuthenticatorPage } from "@/pages/authenticator-page";
+import { RequireSession } from "@/components/auth/require-session";
+import { appConfig } from "@/config";
+import { HomePage } from "@/pages/home-page";
+import { WorkspacePage } from "@/pages/workspace-page";
+import { NotFoundPage } from "@/pages/not-found-page";
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+/** Scrolls to #section links such as /#features after navigation. */
+function HashScroll() {
+  const { hash, pathname } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, pathname]);
+  return null;
 }
 
-export default App
+function Root() {
+  return (
+    <>
+      <ScrollRestoration />
+      <HashScroll />
+      <Outlet />
+    </>
+  );
+}
+
+const routes = [
+  {
+    element: <Root />,
+    children: [
+      {
+        element: <MarketingLayout />,
+        children: [
+          { path: "/", element: <LandingPage /> },
+          { path: "/features", element: <FeaturesPage /> },
+          { path: "/how-it-works", element: <HowItWorksPage /> },
+          { path: "/pricing", element: <PricingPage /> },
+          { path: "/get-started", element: <GetStartedPage /> },
+          { path: "/contact", element: <ContactPage /> },
+          { path: "*", element: <NotFoundPage /> },
+        ],
+      },
+      { path: appConfig.routes.signIn, element: <LoginPage /> },
+      { path: appConfig.routes.signInVerify, element: <LoginVerifyPage /> },
+      { path: appConfig.routes.signUp, element: <SignUpPage /> },
+      { path: appConfig.routes.verifyEmail, element: <VerifyEmailPage /> },
+      { path: appConfig.routes.companyDetails, element: <CompanyDetailsPage /> },
+      { path: appConfig.routes.authenticator, element: <AuthenticatorPage /> },
+      {
+        // Signed-in pages: GET /api/v1/users/me first; not signed in → the sign-in page.
+        element: <RequireSession />,
+        children: [
+          { path: appConfig.routes.home, element: <HomePage /> },
+          { path: "/workspace/:projectId", element: <WorkspacePage /> },
+        ],
+      },
+    ],
+  },
+];
+
+// Normal URLs (browser history); the server serves index.html for every app path.
+const router = createBrowserRouter(routes);
+
+export default function App() {
+  return <RouterProvider router={router} />;
+}
