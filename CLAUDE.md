@@ -54,8 +54,10 @@
 ## Feature names (use exactly these)
 - A–K as in the plan; I = terminal; I2 = packages without internet (gateway/proxies); I3 = project services;
   I4 = app preview; C2 = create/rename/delete files + run setup again; T = pre-push test gate;
-  J = hardening (all deferred follow-ups go to J unless Ayushman says otherwise).
-- Then the frontend, then VPS deployment.
+  J = hardening (all deferred follow-ups go to J unless Ayushman says otherwise);
+  O = accounts, companies, roles (O1–O5).
+- Frontend parts: "Frontend Part <n>" (Part 3 = the imported app, API module and auth pages).
+- Then the rest of the frontend, then VPS deployment.
 
 ## How we work
 - Think before coding: read the relevant architecture/plan and existing code first, then write the smallest

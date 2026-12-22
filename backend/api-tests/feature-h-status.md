@@ -119,7 +119,7 @@ Not tested live: the bulk-read alert (200 distinct files; spendlens has only a f
 - **Server paths in git error messages.** git failure output (e.g. "Cloning into '/Users/...'") reached exception messages and the preparation warning log. Absolute paths are now replaced with `[PATH]`.
 
 Observations (not bugs):
-- **H-O1:** 8 workspace folders in `backend/workspaces/` have no DB row (leftovers from earlier runs). Two of them still have old `.git` folders. Migration correctly ignores them (it only handles READY rows). See cleanup.
+- **H-O1 (resolved 2026-12-22):** the folders were gone when re-checked during O1; only the 2 live workspaces remain (now in `data/1/`). Originally: 8 workspace folders in `backend/workspaces/` had no DB row (leftovers from earlier runs). Two of them still have old `.git` folders. Migration correctly ignores them (it only handles READY rows). See cleanup.
 - **H-O2:** read and event limits are in memory, per server: they reset on restart and aren't shared if SecureDev ever runs on several servers.
 - **H-O3:** the read limit covers file content reads only. Listings and diffs aren't counted (diffs show changed lines only).
 
@@ -189,14 +189,14 @@ On the SecureDev server (only with Ayushman's OK):
 | E (async workspace prep, mirrors) | Done | Tested | Workspaces now use the H layout |
 | F (branch, commit, push, PR) + Git lockdown | Done | Tested | B1 fixed; F flow re-verified on the H layout (h-test push) |
 | G (GitHub webhooks) | Done | Tested | O1, O3 fixed; O2, O4 open |
-| H (anti-leak) | Done | Tested | 56/56 live, 106/106 tests; H-O1–H-O3 open |
+| H (anti-leak) | Done | Tested | 56/56 live, 106/106 tests; H-O1 resolved; H-O2, H-O3 open |
 | I | Pending | Pending | Not started |
 | J | Pending | Pending | Logging review |
 | UI | Pending | Pending | Can now read error messages, the anti-leak policy and report security events |
 
 ### Open follow-ups
 - **UI enforcement.** The browser must apply `copyLineLimit`, the watermark, print/devtools handling, and report events to the new route. The server only provides the policy and records events.
-- **H-O1 cleanup.** Delete the 8 orphan workspace folders after Ayushman confirms.
+- **H-O1 cleanup.** Resolved: nothing left to delete (re-checked during O1).
 - **G-O2.** Open workspaces still don't pick up new `main` commits (needs a sync/re-prepare design).
 - **H-O2.** If SecureDev runs on more than one server, move the read/event limits to a shared store.
 - **Member tests left from F.** A member push on their own branch is now possible with the member session (F #28).

@@ -6,7 +6,7 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Architecture decisions (current)
 - Backend: Spring Boot 4.1 / Java 21 / Maven, package `com.securedev.backend`, MySQL `secureDev` (Hibernate
   schema by Flyway since O1, Hibernate `ddl-auto=validate`), H2 in tests (Flyway migrations). Virtual threads on.
-- Sign-in with GitHub OAuth (session cookie `JSESSIONID`); repo access through the GitHub App (installation
+- Sign-in with GitHub OAuth until O2 (linked accounts only; the session holds user + company); repo access through the GitHub App (installation
   tokens, never stored); GitHub is only called by the server.
 - One bare mirror per project; each workspace is a work tree WITHOUT `.git` (git data in a separate store); folder
   members get a sparse checkout of their shared folder; root build files are read-only for folder members.
@@ -57,6 +57,8 @@ No history, logs or test output here. Keep under ~150 lines.
     per-user write limit 20/s, burst 100 (save + create).
   - Security fix (C2-B1/B2/B3 host check-then-write race, G3 host git, B4, G4) built: file helper in the image,
     pause around host git. Checkpoint 3 approved; Part 3 rename/delete paused for Feature O.
+- **O1** Flyway, companies, tenant scoping, company folders, Docker labels — done and live (`5102224`; O1-B1..B3 fixed).
+- **Frontend Part 3** React 19 + Vite + Tailwind v4 import, API module, auth pages on the O2 contract — done (`d0bfe15`).
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -86,6 +88,8 @@ No history, logs or test output here. Keep under ~150 lines.
 - Proxy and service-data size limits / cleanup (~300 MB mongo per workspace); package request retention edge case.
 - mise installer downloads still go direct (I-O4); mongosh signature check (today version + SHA256).
 - mysql:8 / postgres:16 real-Docker tests + password env; postgres data-folder ownership.
+- `mysql:26.7.0` (by digest, same version as the live server) is kept as the migration test image for
+  `SchemaMigrationTest` / `LiveBaselineMigrationMysqlTest`; it is NOT an approved project-service image.
 - Base image size (1.89 GB; tauri 2.82 GB).
 - `adopt-unlabelled=true` → turn off once no unlabelled objects remain.
 - Logging review: generated-password startup line, cap `GITHUB_WEBHOOK_REJECTED` audit rows, confirm no secrets in logs.
