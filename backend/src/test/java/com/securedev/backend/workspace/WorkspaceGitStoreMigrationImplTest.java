@@ -60,8 +60,8 @@ class WorkspaceGitStoreMigrationImplTest {
     void legacyWorkspaceIsMovedToTheStoreAndKeepsUncommittedWork() throws IOException {
         Path workTreePath = createLegacyWorkspace("ws-legacy1");
         Files.writeString(workTreePath.resolve("README.md"), "uncommitted work\n");
-        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY))
-                .thenReturn(List.of(readyWorkspace("ws-legacy1", workTreePath)));
+        Workspace workspace = readyWorkspace("ws-legacy1", workTreePath); // built before the stubbing below
+        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY)).thenReturn(List.of(workspace));
 
         WorkspaceGitStoreMigration.WorkspaceGitStoreMigrationResult migrationResult =
                 workspaceGitStoreMigration.migrateLegacyWorkspaces();
@@ -86,8 +86,8 @@ class WorkspaceGitStoreMigrationImplTest {
         Files.createDirectories(workTreePath.resolve(".git"));
         Files.writeString(workTreePath.resolve(".git/HEAD"), "not a git repository\n");
         Files.writeString(workTreePath.resolve("notes.txt"), "keep me\n");
-        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY))
-                .thenReturn(List.of(readyWorkspace("ws-broken1", workTreePath)));
+        Workspace workspace = readyWorkspace("ws-broken1", workTreePath); // built before the stubbing below
+        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY)).thenReturn(List.of(workspace));
 
         WorkspaceGitStoreMigration.WorkspaceGitStoreMigrationResult migrationResult =
                 workspaceGitStoreMigration.migrateLegacyWorkspaces();
@@ -106,8 +106,8 @@ class WorkspaceGitStoreMigrationImplTest {
         Path gitStorePath = workspaceStorageLocator.gitStorePathOf("ws-taken1");
         Files.createDirectories(gitStorePath);
         Files.writeString(gitStorePath.resolve("marker"), "already here\n");
-        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY))
-                .thenReturn(List.of(readyWorkspace("ws-taken1", workTreePath)));
+        Workspace workspace = readyWorkspace("ws-taken1", workTreePath); // built before the stubbing below
+        when(workspaceRepository.findAllByStatus(WorkspaceStatus.READY)).thenReturn(List.of(workspace));
 
         assertEquals(1, workspaceGitStoreMigration.migrateLegacyWorkspaces().failedWorkspaceCount());
 
@@ -124,8 +124,11 @@ class WorkspaceGitStoreMigrationImplTest {
         return workTreePath;
     }
 
-    private static Workspace readyWorkspace(String workspaceId, Path workTreePath) {
-        Workspace workspace = new Workspace(workspaceId, null, null, workTreePath.toString());
+    private Workspace readyWorkspace(String workspaceId, Path workTreePath) {
+        com.securedev.backend.project.SharedProject sharedProject =
+                org.mockito.Mockito.mock(com.securedev.backend.project.SharedProject.class);
+        org.mockito.Mockito.when(sharedProject.getCompanyId()).thenReturn(companyId);
+        Workspace workspace = new Workspace(workspaceId, sharedProject, null, workTreePath.toString());
         workspace.setStatus(WorkspaceStatus.READY);
         return workspace;
     }

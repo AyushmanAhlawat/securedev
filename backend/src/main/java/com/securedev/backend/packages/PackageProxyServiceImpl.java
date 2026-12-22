@@ -137,7 +137,8 @@ public class PackageProxyServiceImpl implements PackageProxyService {
                     if (containerHealth == ContainerHealth.HEALTHY || containerHealth == ContainerHealth.STARTING) {
                         continue;
                     }
-                    auditService.recordAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY, null, null,
+                    // Shared by every company: a system event (O1-B2).
+                    auditService.recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY,
                             role + ": " + containerHealth);
                     LOGGER.warn("Package proxy {} is {}: restarting it", role, containerHealth);
                     startProxy(role);
@@ -226,7 +227,7 @@ public class PackageProxyServiceImpl implements PackageProxyService {
             containerHealth = healthOf(role);
         }
         if (containerHealth == ContainerHealth.HEALTHY) {
-            auditService.recordAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED, null, null,
+            auditService.recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED,
                     role + " (" + imageOf(role) + ")");
             LOGGER.info("Package proxy {} is healthy", role);
             return true;

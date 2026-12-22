@@ -64,7 +64,7 @@ GitHub sent rows 4–6 while repository access was being changed in steps 13 and
   - Body: `{"workspaceId":"ws-dcf9754e","sharedProjectId":2,"githubRepoFullName":"AyushmanAhlawat/spendlens","status":"READY"}`.
   - Likely cause: `getWorkspace` doesn't go through `ProjectAccessPolicy`, so it skips the ACTIVE check.
   - Impact: no file content leaks, because every file and git route returned 409. A UI would still show the workspace as READY.
-- **O2: open workspaces aren't refreshed by push webhooks.**
+- **O2 (fixed in K): open workspaces aren't refreshed by push webhooks.** Feature K added "update from main" (see `feature-k-status.md`).
   - Only the shared copy of the repo is fetched. `ws-dcf9754e` still has `main` at `c39f7c2`.
   - This is by design in G, but users won't see new commits on `main` until their workspace is re-prepared or synced.
 - **O3: the 409 message isn't visible over HTTP. FIXED 2026-12-16 (Feature H, step H0).**
@@ -115,7 +115,7 @@ SecureDev side:
 | D (OAuth identity, GitHub App) | Done | Tested | |
 | E (async workspace prep, mirrors) | Done | Tested | |
 | F (branch, commit, push, PR) + Git lockdown | Done | Tested | B1 fixed and verified live; member test pending |
-| G (GitHub webhooks) | Done | Tested | 13/13 PASS; O1, O3 fixed; O2, O4 open |
+| G (GitHub webhooks) | Done | Tested | 13/13 PASS; O1, O3 fixed; O2 fixed in K; O4 open |
 | H | Pending | Pending | Not started |
 | I | Pending | Pending | Not started |
 | J | Pending | Pending | Logging review |
@@ -123,7 +123,7 @@ SecureDev side:
 
 ### Open follow-ups
 - **Member tests.** Save `backend/.api-test-session-member` (secureDevUser1). Re-run F #28 and check a member gets 409 on a disabled project.
-- **O2.** Decide how open workspaces pick up new `main` commits (sync action, or re-prepare on open).
+- **O2 (fixed in K).** Open workspaces pick up new `main` commits through "update from main".
 - **A/B Postman collection.** Not created yet.
 - **CSRF.** Session-cookie POST/PUT routes need a decision before the UI ships. The webhook path is already exempt and protected by its signature check.
 - **Flyway.** Schema is still created by Hibernate (`github_webhook_deliveries`, `shared_project_status`); move to versioned migrations. O4 rename fits here.

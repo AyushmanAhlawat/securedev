@@ -57,6 +57,8 @@ class TerminalWebSocketApiTest {
     private TestTenants testTenants;
     /** Feature O1: every test works in a fresh company. */
     private Long companyId;
+    @Autowired
+    private com.securedev.backend.company.CompanyContext companyContext;
 
     private static final Long USER_ACCOUNT_ID = 41L;
     private static final Long SHARED_PROJECT_ID = 9_900L;
@@ -99,7 +101,8 @@ class TerminalWebSocketApiTest {
     }
 
     private String issueTicket() {
-        return terminalSessionTicketService.issueTerminalSessionTicket(USER_ACCOUNT_ID, workspaceId).ticket();
+        return companyContext.callAs(companyId, () ->
+                terminalSessionTicketService.issueTerminalSessionTicket(USER_ACCOUNT_ID, workspaceId)).ticket();
     }
 
     private TerminalClient connect(String ticket, String origin) throws Exception {
@@ -261,7 +264,7 @@ class TerminalWebSocketApiTest {
     }
 
     private List<String> auditTargets(String auditEventType) {
-        return auditService.listProjectAuditEvents(SHARED_PROJECT_ID, 200).stream()
+        return companyContext.callAs(companyId, () -> auditService.listProjectAuditEvents(SHARED_PROJECT_ID, 200)).stream()
                 .filter(auditEvent -> auditEventType.equals(auditEvent.auditEventType()))
                 .map(auditEvent -> auditEvent.auditTargetDescription())
                 .filter(target -> target.startsWith(workspaceId))

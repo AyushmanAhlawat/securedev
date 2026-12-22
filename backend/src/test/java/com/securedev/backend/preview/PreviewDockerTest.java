@@ -101,10 +101,14 @@ class PreviewDockerTest {
     private TestTenants testTenants;
     /** Feature O1: every test works in a fresh company. */
     private Long companyId;
+    @Autowired
+    private com.securedev.backend.company.CompanyFolders companyFolders;
+    @Autowired
+    private com.securedev.backend.company.CompanyContext companyContext;
 
+    /** The ordered steps share one company (created in the @BeforeAll below); mocks are reset after each test. */
     @BeforeEach
-    void inAFreshCompany() {
-        companyId = testTenants.newCompanyId();
+    void inTheClassCompany() {
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
     }
 
@@ -187,6 +191,7 @@ class PreviewDockerTest {
         dynamicPropertyRegistry.add("securedev.toolchain.store-root-directory", () -> TEST_ROOT.resolve("toolchain-store").toString());
         dynamicPropertyRegistry.add("securedev.runtime.toolchain-store-root-directory", () -> TEST_ROOT.resolve("toolchain-store").toString());
         dynamicPropertyRegistry.add("securedev.runtime.workspace-cache-root-directory", () -> TEST_ROOT.resolve("caches").toString());
+        dynamicPropertyRegistry.add("securedev.storage.data-root-directory", () -> TEST_ROOT.resolve("data").toString());
         dynamicPropertyRegistry.add("securedev.preview.gateway-role", () -> "itest-preview-" + RUN_ID);
         dynamicPropertyRegistry.add("securedev.preview.gateway-edge-network", () -> "securedev-itest-pedge-" + RUN_ID);
         dynamicPropertyRegistry.add("securedev.preview.gateway-storage-root-directory", () -> TEST_ROOT.resolve("preview-gateway").toString());
@@ -250,6 +255,8 @@ class PreviewDockerTest {
 
     @BeforeAll
     void projectTwoMembersAndTwoWorkspaceContainers() throws Exception {
+        companyId = testTenants.newCompanyId();
+        when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         ownerUserAccount = registerUser("pd-owner-" + RUN_ID);
         memberUserAccount = registerUser("pd-member-" + RUN_ID);
         otherMemberUserAccount = registerUser("pd-other-" + RUN_ID);
@@ -465,7 +472,9 @@ class PreviewDockerTest {
         assertTrue(workspaceContainerRuntime.containerAddressOn(gatewayId, network).isPresent());
 
         // What WorkspaceContainerServiceImpl publishes before an env/image change or the idle reaper's stop.
-        applicationEventPublisher.publishEvent(new WorkspaceContainerEndedEvent(workspaceA, "workspace container replaced"));
+        // ...always from inside the workspace's company (a request, the reaper or a start-up job).
+        companyContext.runAs(companyId, () -> applicationEventPublisher.publishEvent(
+                new WorkspaceContainerEndedEvent(workspaceA, "workspace container replaced")));
         assertEquals(404, send("GET", "/", hostOf(previewIdA), cookieA, Map.of()).status(), "its preview closed");
         assertTrue(workspaceContainerRuntime.containerAddressOn(gatewayId, network).isEmpty(), "the gateway left A's network");
         assertTrue(workspaceContainerRuntime.containerAddressOn(gatewayId, PackageNetworkNames.workspaceNetworkOf(workspaceB))
@@ -589,8 +598,10 @@ class PreviewDockerTest {
 
     /** A hardened workspace container of {@code workspaceId} on the network of {@code networkWorkspaceId}. */
     private String startWorkspaceContainer(String workspaceId, String networkWorkspaceId) {
-        workspaceCacheStore.writeCargoPackageSource(workspaceId);
-        Path workTree = TEST_ROOT.resolve("workspaces").resolve(workspaceId);
+        companyContext.runAs(companyId, () -> workspaceCacheStore.writeCargoPackageSource(workspaceId));
+        // Feature O1: the work tree lives in the company's folder (data/<companyId>/workspaces).
+        Path workTree = companyFolders.folderOf(companyId, com.securedev.backend.company.CompanyFolders.WORKSPACES)
+                .resolve(workspaceId);
         try {
             Files.createDirectories(workTree);
             Files.writeString(workTree.resolve("devserver.py"), DEV_SERVER);
@@ -598,7 +609,7 @@ class PreviewDockerTest {
             throw new IllegalStateException(ioFailure);
         }
         String containerId = workspaceContainerRuntime.createContainer(workspaceContainerSpecFactory.createWorkspaceContainerSpec(
-                new WorkspaceContainerRequest(1L, workspaceId, workTree,
+                new WorkspaceContainerRequest(companyId, workspaceId, workTree,
                         WorkspaceContainerImage.BASE, TEST_ROOT.resolve("toolchain-store/linux"),
                         List.of(), PackageNetworkNames.workspaceNetworkOf(networkWorkspaceId))));
         createdContainers.add(containerId);

@@ -2,7 +2,6 @@ package com.securedev.backend.user;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -40,14 +39,6 @@ public class SessionCurrentUserProvider implements CurrentUserProvider {
     public Long getCurrentCompanyId() {
         getCurrentUserAccountId(); // 401 unless the session holds both
         return (Long) currentHttpRequest().getSession(false).getAttribute(SESSION_COMPANY_ID_KEY);
-    }
-
-    @Override
-    public Optional<Long> findCurrentCompanyId() {
-        HttpSession httpSession = currentHttpRequest().getSession(false);
-        return httpSession != null && httpSession.getAttribute(SESSION_USER_ACCOUNT_ID_KEY) instanceof Long
-                && httpSession.getAttribute(SESSION_COMPANY_ID_KEY) instanceof Long companyId
-                ? Optional.of(companyId) : Optional.empty();
     }
 
     @Override

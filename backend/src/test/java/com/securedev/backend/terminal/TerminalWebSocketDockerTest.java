@@ -51,6 +51,11 @@ class TerminalWebSocketDockerTest {
 
     private static final Long USER_ACCOUNT_ID = 42L;
     private static final Long SHARED_PROJECT_ID = 9_901L;
+    /** Audit rows only (no tenant rows are created here), so any company id will do. */
+    private final Long companyId = 1L;
+
+    @Autowired
+    private com.securedev.backend.company.CompanyContext companyContext;
 
     @LocalServerPort
     private int serverPort;
@@ -104,7 +109,8 @@ class TerminalWebSocketDockerTest {
     }
 
     private TerminalClient connect() throws Exception {
-        String ticket = terminalSessionTicketService.issueTerminalSessionTicket(USER_ACCOUNT_ID, workspaceId).ticket();
+        String ticket = companyContext.callAs(companyId, () ->
+                terminalSessionTicketService.issueTerminalSessionTicket(USER_ACCOUNT_ID, workspaceId)).ticket();
         TerminalClient terminalClient = new TerminalClient();
         terminalClient.webSocket = httpClient.newWebSocketBuilder()
                 .header("Origin", "http://localhost:5173")
@@ -151,7 +157,7 @@ class TerminalWebSocketDockerTest {
 
     private List<String> awaitClosedAuditTargets(int expectedCount) throws InterruptedException {
         for (int attempt = 0; attempt < 100; attempt++) {
-            List<String> closedTargets = auditService.listProjectAuditEvents(SHARED_PROJECT_ID, 100).stream()
+            List<String> closedTargets = companyContext.callAs(companyId, () -> auditService.listProjectAuditEvents(SHARED_PROJECT_ID, 100)).stream()
                     .filter(auditEvent -> "TERMINAL_SESSION_CLOSED".equals(auditEvent.auditEventType()))
                     .map(auditEvent -> auditEvent.auditTargetDescription())
                     .filter(target -> target.startsWith(workspaceId))

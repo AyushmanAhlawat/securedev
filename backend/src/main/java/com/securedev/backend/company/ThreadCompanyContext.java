@@ -3,6 +3,7 @@ package com.securedev.backend.company;
 import com.securedev.backend.user.CurrentUserProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.function.Supplier;
 
@@ -59,6 +60,10 @@ public class ThreadCompanyContext implements CompanyContext {
         if (companyId != null || RequestContextHolder.getRequestAttributes() == null) {
             return companyId;
         }
-        return currentUserProvider.findCurrentCompanyId().orElse(null);
+        try {
+            return currentUserProvider.getCurrentCompanyId();
+        } catch (ResponseStatusException notSignedIn) {
+            return null; // e.g. a webhook request: the task sets its own company
+        }
     }
 }

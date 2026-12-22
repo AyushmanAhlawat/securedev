@@ -84,7 +84,7 @@ class WorkspaceContainerSpecFactoryImplTest {
         assertEquals(List.of("no-new-privileges:true"), spec.securityOptions());
         assertTrue(spec.readOnlyRootFilesystem());
         assertEquals(Map.of("managed-by", "securedev", "securedev.kind", "workspace",
-                "securedev.workspace-id", WORKSPACE_ID), spec.labels());
+                "securedev.workspace-id", WORKSPACE_ID, "securedev.company", "1"), spec.labels());
         assertTrue(spec.environment().containsAll(List.of("MISE_OFFLINE=1", "MISE_DISABLE_UPDATE_WARNING=1",
                 "MISE_AUTO_UPDATE=false", "npm_config_cache=/home/dev/.cache/npm", "PNPM_HOME=/home/dev/.cache/pnpm",
                 "CARGO_HOME=/home/dev/.cache/cargo", "CARGO_TARGET_DIR=/home/dev/.cache/cargo-target")));

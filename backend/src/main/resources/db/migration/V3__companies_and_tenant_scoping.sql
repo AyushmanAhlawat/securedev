@@ -1,6 +1,7 @@
 -- Feature O1: companies (tenants). Every tenant table gets company_id NOT NULL; today's data moves into "DM Infotech".
 -- FK rules: CASCADE for children that exist only for their parent, RESTRICT where a parent must not vanish;
--- audit events, webhook deliveries, package requests and branch records keep history (no FK to what they describe).
+-- audit events, webhook deliveries, package requests and branch records keep history (no FK to what they describe);
+-- a workspace's container row is removed by the container service after the workspace (see below).
 
 CREATE TABLE companies (
     company_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -194,10 +195,10 @@ ALTER TABLE user_notification_read_markers ADD CONSTRAINT fk_read_marker_project
     FOREIGN KEY (shared_project_id) REFERENCES shared_projects (shared_project_id) ON DELETE CASCADE;
 
 -- Workspaces hold folders and containers: removed through the workspace service, never by a project delete.
+-- workspace_containers has no FK to workspaces: its row must outlive the workspace row until the after-commit
+-- clean-up has removed (and audited) the container it names; the container service then deletes the row.
 ALTER TABLE workspaces ADD CONSTRAINT fk_workspace_project
     FOREIGN KEY (shared_project_id) REFERENCES shared_projects (shared_project_id) ON DELETE RESTRICT;
-ALTER TABLE workspace_containers ADD CONSTRAINT fk_workspace_container_workspace
-    FOREIGN KEY (workspace_id) REFERENCES workspaces (workspace_id) ON DELETE CASCADE;
 ALTER TABLE workspace_setup_runs ADD CONSTRAINT fk_workspace_setup_run_workspace
     FOREIGN KEY (workspace_id) REFERENCES workspaces (workspace_id) ON DELETE CASCADE;
 ALTER TABLE workspace_service_failures ADD CONSTRAINT fk_workspace_service_failure_workspace

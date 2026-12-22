@@ -77,7 +77,7 @@ class WorkspaceContainerServiceImplTest {
                 new WorkspaceAccessContext(WORKSPACE_ID, workspaceDirectory, new ProjectAccessGrant(
                         SHARED_PROJECT_ID, USER_ACCOUNT_ID, ProjectMemberRole.OWNER, null)));
         when(workspaceContainerRepository.findByCompanyIdAndWorkspaceId(any(), anyString()))
-                .thenAnswer(invocation -> Optional.ofNullable(savedWorkspaceContainers.get(invocation.<String>getArgument(0))));
+                .thenAnswer(invocation -> Optional.ofNullable(savedWorkspaceContainers.get(invocation.<String>getArgument(1))));
         when(workspaceContainerRepository.save(any(WorkspaceContainer.class))).thenAnswer(invocation -> {
             WorkspaceContainer workspaceContainer = invocation.getArgument(0);
             savedWorkspaceContainers.put(workspaceContainer.getWorkspaceId(), workspaceContainer);
@@ -305,11 +305,13 @@ class WorkspaceContainerServiceImplTest {
     void orphanRemovalSkipsLiveWorkspacesAndInstallers() {
         when(workspaceService.existsWorkspace("ws-live1234")).thenReturn(true);
         when(workspaceService.existsWorkspace("ws-gone1234")).thenReturn(false);
-        fakeWorkspaceContainerRuntime.addExistingContainer("live", "ws-live1234", true);
-        fakeWorkspaceContainerRuntime.addExistingContainer("orphan", "ws-gone1234", true);
+        fakeWorkspaceContainerRuntime.addExistingContainer("live", "ws-live1234", companyId, true);
+        fakeWorkspaceContainerRuntime.addExistingContainer("orphan", "ws-gone1234", companyId, true);
         fakeWorkspaceContainerRuntime.addExistingContainer("installer", null, true);
+        // Feature O1: a workspace container without the company label is from before O: replaced on next use.
+        fakeWorkspaceContainerRuntime.addExistingContainer("before-o", "ws-live1234", null, true);
 
-        assertEquals(1, workspaceContainerService.removeOrphanedWorkspaceContainers());
+        assertEquals(2, workspaceContainerService.removeOrphanedWorkspaceContainers());
 
         assertEquals(java.util.Set.of("live", "installer"), fakeWorkspaceContainerRuntime.containersById().keySet());
     }

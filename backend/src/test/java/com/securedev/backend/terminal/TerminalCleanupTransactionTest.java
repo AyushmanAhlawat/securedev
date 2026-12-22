@@ -64,6 +64,8 @@ class TerminalCleanupTransactionTest {
     private TestTenants testTenants;
     /** Feature O1: every test works in a fresh company. */
     private Long companyId;
+    @Autowired
+    private com.securedev.backend.company.CompanyFolders companyFolders;
 
     private static final AtomicLong NEXT_GITHUB_USER_ID = new AtomicLong(998_000L);
     private static final Path TEST_ROOT_DIRECTORY = createTestRootDirectory();
@@ -85,6 +87,8 @@ class TerminalCleanupTransactionTest {
                 () -> TEST_ROOT_DIRECTORY.resolve("git-workspace-stores").toString());
         dynamicPropertyRegistry.add("securedev.runtime.workspace-cache-root-directory",
                 () -> TEST_ROOT_DIRECTORY.resolve("workspace-caches").toString());
+        dynamicPropertyRegistry.add("securedev.storage.data-root-directory",
+                () -> TEST_ROOT_DIRECTORY.resolve("data").toString());
     }
 
     @Autowired
@@ -180,8 +184,10 @@ class TerminalCleanupTransactionTest {
         Files.writeString(cacheOf(workspaceId).resolve("cargo-target/debug/app"), "build output\n");
     }
 
-    private static Path cacheOf(String workspaceId) {
-        return TEST_ROOT_DIRECTORY.resolve("workspace-caches").resolve(workspaceId);
+    /** Feature O1: the cache lives in the company's folder, data/&lt;companyId&gt;/workspace-caches. */
+    private Path cacheOf(String workspaceId) {
+        return companyFolders.folderOf(companyId, com.securedev.backend.company.CompanyFolders.WORKSPACE_CACHES)
+                .resolve(workspaceId);
     }
 
     @Test

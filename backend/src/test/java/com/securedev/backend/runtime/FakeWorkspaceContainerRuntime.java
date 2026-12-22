@@ -156,7 +156,12 @@ public class FakeWorkspaceContainerRuntime implements WorkspaceContainerRuntime 
 
     /** Adds a container as if someone (or a crashed earlier run) had created it. */
     public void addExistingContainer(String containerId, String workspaceId, boolean running) {
-        containersById.put(containerId, new WorkspaceContainerSummary(containerId, workspaceId, null, running,
+        addExistingContainer(containerId, workspaceId, null, running);
+    }
+
+    /** @param companyId the securedev.company label (null: a container from before Feature O) */
+    public void addExistingContainer(String containerId, String workspaceId, Long companyId, boolean running) {
+        containersById.put(containerId, new WorkspaceContainerSummary(containerId, workspaceId, companyId, running,
                 Instant.now()));
     }
 

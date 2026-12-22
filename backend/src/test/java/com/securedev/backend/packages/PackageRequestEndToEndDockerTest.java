@@ -236,7 +236,8 @@ class PackageRequestEndToEndDockerTest {
         String workspaceNetwork = PackageNetworkNames.workspaceNetworkOf(workspaceId);
         workspaceContainerRuntime.createNetwork(workspaceNetwork, true, Map.of(
                 WorkspaceContainerLabels.ROLE, PackageNetworkNames.WORKSPACE_NETWORK_ROLE,
-                WorkspaceContainerLabels.WORKSPACE_ID, workspaceId));
+                WorkspaceContainerLabels.WORKSPACE_ID, workspaceId,
+                WorkspaceContainerLabels.COMPANY, String.valueOf(companyId)));
         createdNetworkNames.add(workspaceNetwork);
         workspaceContainerRuntime.connectContainerToNetwork(gatewayContainerId, workspaceNetwork,
                 List.of(PackageNetworkNames.GATEWAY_ALIAS));

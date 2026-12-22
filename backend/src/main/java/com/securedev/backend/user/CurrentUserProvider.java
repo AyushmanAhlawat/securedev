@@ -1,7 +1,5 @@
 package com.securedev.backend.user;
 
-import java.util.Optional;
-
 /**
  * Answers "who is making this request?".
  * Services depend on this interface, so the login mechanism
@@ -27,9 +25,6 @@ public interface CurrentUserProvider {
      * @throws org.springframework.web.server.ResponseStatusException 401 if nobody is signed in
      */
     Long getCurrentCompanyId();
-
-    /** The session's company, or empty when nobody is signed in (never throws). */
-    Optional<Long> findCurrentCompanyId();
 
     /** Called once after a successful sign-in to remember the user and their company in this session. */
     void signInCurrentUser(Long userAccountId, Long companyId);

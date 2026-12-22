@@ -102,9 +102,9 @@ class PackageProxyServiceImplTest {
                 fakeWorkspaceContainerRuntime.connectedContainerIds(PackageNetworkNames.PACKAGES_BACKEND_NETWORK));
         assertEquals(Set.of("verdaccio"),
                 fakeWorkspaceContainerRuntime.aliasesOf(npmProxyId, PackageNetworkNames.PACKAGES_BACKEND_NETWORK));
-        verify(auditService).recordAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED, null, null,
+        verify(auditService).recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED,
                 "package-gateway (securedev-package-gateway:1)");
-        verify(auditService).recordAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED, null, null,
+        verify(auditService).recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_STARTED,
                 "npm-proxy (securedev-npm-proxy:1)");
     }
 
@@ -127,7 +127,7 @@ class PackageProxyServiceImplTest {
         assertEquals(Set.of("packages"), fakeWorkspaceContainerRuntime.aliasesOf(newGatewayId, "securedev-ws-a1"));
         assertTrue(fakeWorkspaceContainerRuntime.connectedContainerIds("securedev-other").isEmpty());
         assertEquals(newGatewayId, packageProxyService.findPackageGatewayContainerId().orElseThrow());
-        verify(auditService).recordAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY, null, null,
+        verify(auditService).recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY,
                 "package-gateway: UNHEALTHY");
         assertEquals(0, packageProxyService.restartUnhealthyPackageProxies(), "healthy now");
     }
@@ -140,7 +140,7 @@ class PackageProxyServiceImplTest {
 
         assertEquals(1, packageProxyService.restartUnhealthyPackageProxies());
         assertEquals(1, fakeWorkspaceContainerRuntime.findInfrastructureContainers(PackageNetworkNames.NPM_PROXY_ROLE).size());
-        verify(auditService).recordAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY, null, null, "npm-proxy: MISSING");
+        verify(auditService).recordSystemAuditEvent(AuditEventType.PACKAGE_PROXY_UNHEALTHY, "npm-proxy: MISSING");
     }
 
     @Test
@@ -151,7 +151,7 @@ class PackageProxyServiceImplTest {
         assertEquals(0, packageProxyService.restartUnhealthyPackageProxies());
         assertTrue(fakeWorkspaceContainerRuntime.findManagedNetworks().isEmpty());
         assertTrue(fakeWorkspaceContainerRuntime.findManagedContainers().isEmpty());
-        verify(auditService, never()).recordAuditEvent(eq(AuditEventType.PACKAGE_PROXY_STARTED), any(), any(), any());
+        verify(auditService, never()).recordSystemAuditEvent(eq(AuditEventType.PACKAGE_PROXY_STARTED), any());
     }
 
     private static Path realPathOf(Path path) {

@@ -57,6 +57,8 @@ class NotificationFeedApiTest {
     private TestTenants testTenants;
     /** Feature O1: every test works in a fresh company. */
     private Long companyId;
+    @Autowired
+    private com.securedev.backend.company.CompanyContext companyContext;
 
     private static final AtomicLong NEXT_GITHUB_USER_ID = new AtomicLong(999_800L);
 
@@ -133,11 +135,11 @@ class NotificationFeedApiTest {
 
     @Test
     void onePushIsOneNotificationAndARedeliveryOrConcurrentDuplicateCreatesNone() throws Exception {
-        assertTrue(defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, 'b', "delivery-1")));
-        assertFalse(defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, 'b', "delivery-1")));
-        assertFalse(defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, 'b', "delivery-2")));
+        assertTrue(notifyInCompany(pushTo(sharedProjectId, 'b', "delivery-1")));
+        assertFalse(notifyInCompany(pushTo(sharedProjectId, 'b', "delivery-1")));
+        assertFalse(notifyInCompany(pushTo(sharedProjectId, 'b', "delivery-2")));
 
-        Callable<Boolean> sameCommitAgain = () -> defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(
+        Callable<Boolean> sameCommitAgain = () -> notifyInCompany(
                 pushTo(sharedProjectId, 'c', UUID.randomUUID().toString()));
         try (ExecutorService callers = Executors.newFixedThreadPool(4)) {
             long createdCount = callers.invokeAll(List.of(sameCommitAgain, sameCommitAgain, sameCommitAgain, sameCommitAgain))
@@ -168,7 +170,7 @@ class NotificationFeedApiTest {
 
     @Test
     void feedShowsCountsPerCallerAndNeverFileNames() throws Exception {
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, 'e', "delivery-e"));
+        notifyInCompany(pushTo(sharedProjectId, 'e', "delivery-e"));
 
         signInAs(memberUserAccount);
         String memberFeedJson = mockMvc.perform(get("/api/v1/me/notifications"))
@@ -196,8 +198,8 @@ class NotificationFeedApiTest {
 
     @Test
     void feedIsScopedToTheCallersProjectsAndUnreadCountsAndMarkReadWork() throws Exception {
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, 'f', "delivery-f"));
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(otherSharedProjectId, 'f', "delivery-g"));
+        notifyInCompany(pushTo(sharedProjectId, 'f', "delivery-f"));
+        notifyInCompany(pushTo(otherSharedProjectId, 'f', "delivery-g"));
 
         signInAs(memberUserAccount);
         assertEquals(List.of(sharedProjectId), feedOf(memberUserAccount).stream()
@@ -219,9 +221,9 @@ class NotificationFeedApiTest {
 
     @Test
     void pagingValidationAndSignInAreEnforced() throws Exception {
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, '1', "p1"));
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, '2', "p2"));
-        defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, '3', "p3"));
+        notifyInCompany(pushTo(sharedProjectId, '1', "p1"));
+        notifyInCompany(pushTo(sharedProjectId, '2', "p2"));
+        notifyInCompany(pushTo(sharedProjectId, '3', "p3"));
         signInAs(ownerUserAccount);
 
         String firstPage = mockMvc.perform(get("/api/v1/me/notifications").param("limit", "2"))
@@ -257,7 +259,7 @@ class NotificationFeedApiTest {
         when(repositoryMirrorService.countCommitsBetween(eq(sharedProjectId), anyString(), eq("9".repeat(40))))
                 .thenThrow(new IllegalStateException("git rev-list failed"));
 
-        assertTrue(defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(pushTo(sharedProjectId, '9', "delivery-9")));
+        assertTrue(notifyInCompany(pushTo(sharedProjectId, '9', "delivery-9")));
 
         signInAs(memberUserAccount);
         mockMvc.perform(get("/api/v1/me/notifications"))
@@ -286,5 +288,11 @@ class NotificationFeedApiTest {
 
     private void signInAs(UserAccount userAccount) {
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(userAccount.getUserAccountId());
+    }
+
+    /** Like the webhook worker: the notifier runs in the project's company. */
+    private boolean notifyInCompany(DefaultBranchUpdatedEvent defaultBranchUpdatedEvent) {
+        return companyContext.callAs(companyId,
+                () -> defaultBranchUpdateNotifier.notifyDefaultBranchUpdated(defaultBranchUpdatedEvent));
     }
 }

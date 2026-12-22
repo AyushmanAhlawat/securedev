@@ -5,7 +5,7 @@ No history, logs or test output here. Keep under ~150 lines.
 
 ## Architecture decisions (current)
 - Backend: Spring Boot 4.1 / Java 21 / Maven, package `com.securedev.backend`, MySQL `secureDev` (Hibernate
-  `ddl-auto=update` until Flyway), H2 in tests. Virtual threads on.
+  schema by Flyway since O1, Hibernate `ddl-auto=validate`), H2 in tests (Flyway migrations). Virtual threads on.
 - Sign-in with GitHub OAuth (session cookie `JSESSIONID`); repo access through the GitHub App (installation
   tokens, never stored); GitHub is only called by the server.
 - One bare mirror per project; each workspace is a work tree WITHOUT `.git` (git data in a separate store); folder
@@ -56,7 +56,7 @@ No history, logs or test output here. Keep under ~150 lines.
     `WORKSPACE_SETUP_RERUN_REQUESTED`); service failure reasons stored (`workspace_service_failures`);
     per-user write limit 20/s, burst 100 (save + create).
   - Security fix (C2-B1/B2/B3 host check-then-write race, G3 host git, B4, G4) built: file helper in the image,
-    pause around host git. Checkpoint 3 next; then Part 3 rename/delete on the helper.
+    pause around host git. Checkpoint 3 approved; Part 3 rename/delete paused for Feature O.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -64,7 +64,7 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Open gaps / decisions
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
-- **Flyway:** schema still created by Hibernate (includes G-O4 rename).
+- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies); G-O4 rename still open.
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).
 - **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.

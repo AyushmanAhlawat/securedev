@@ -36,9 +36,17 @@ class SchemaMigrationTest {
 
     @Test
     @EnabledIfSystemProperty(named = "securedev.test.mysql-url", matches = ".+")
-    void liveShapedDataMovesIntoDmInfotechOnMysql() {
-        checkDataMigration(new DriverManagerDataSource(System.getProperty("securedev.test.mysql-url"),
-                System.getProperty("securedev.test.mysql-user"), System.getProperty("securedev.test.mysql-password")));
+    void liveShapedDataMovesIntoDmInfotechOnMysql() throws Exception {
+        DriverManagerDataSource scratchDatabase = new DriverManagerDataSource(
+                System.getProperty("securedev.test.mysql-url"), System.getProperty("securedev.test.mysql-user"),
+                System.getProperty("securedev.test.mysql-password"));
+        // The scratch database may hold an earlier run: start empty.
+        try (var connection = scratchDatabase.getConnection(); var statement = connection.createStatement()) {
+            String database = connection.getCatalog();
+            statement.execute("DROP DATABASE `" + database + "`");
+            statement.execute("CREATE DATABASE `" + database + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        }
+        checkDataMigration(scratchDatabase);
     }
 
     private static void checkDataMigration(DataSource dataSource) {

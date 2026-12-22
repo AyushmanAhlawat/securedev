@@ -14,6 +14,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 @Service
 public class WorkspaceGitStoreMigrationImpl implements WorkspaceGitStoreMigration {
@@ -76,24 +78,33 @@ public class WorkspaceGitStoreMigrationImpl implements WorkspaceGitStoreMigratio
     @Override
     public int excludeDependencyFoldersInExistingWorkspaces() {
         int updatedCount = 0;
-        int failedCount = 0;
+        Map<String, Integer> failuresByReason = new TreeMap<>();
         for (Workspace workspace : workspaceRepository.findAllByStatus(WorkspaceStatus.READY)) {
             try {
-                WorkspaceGitLocation workspaceGitLocation = workspaceStorageLocator.gitLocationOf(
-                        workspace.getWorkspaceId(), Paths.get(workspace.getWorkspaceDirectoryPath()));
-                if (!Files.isDirectory(workspaceGitLocation.gitStorePath(), LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
+                // A start-up job has no session: each workspace's store is found in its own company (O1-B3).
+                if (companyContext.callAs(workspace.getCompanyId(), () -> excludeDependencyFolders(workspace))) {
+                    updatedCount++;
                 }
-                workspaceGitService.excludeDependencyFolders(workspaceGitLocation);
-                updatedCount++;
             } catch (IllegalArgumentException | IllegalStateException excludeFailure) {
-                failedCount++;
+                failuresByReason.merge(excludeFailure.getClass().getSimpleName(), 1, Integer::sum);
             }
         }
-        if (failedCount > 0) {
-            LOGGER.warn("node_modules exclude: {} workspace(s) checked, {} failed", updatedCount, failedCount);
+        if (!failuresByReason.isEmpty()) {
+            // Reason categories only (exception types), never paths or git output.
+            LOGGER.warn("node_modules exclude: {} workspace(s) updated, failed: {}", updatedCount, failuresByReason);
         }
         return updatedCount;
+    }
+
+    /** @return false when the workspace has no git store (nothing to update) */
+    private boolean excludeDependencyFolders(Workspace workspace) {
+        WorkspaceGitLocation workspaceGitLocation = workspaceStorageLocator.gitLocationOf(
+                workspace.getWorkspaceId(), Paths.get(workspace.getWorkspaceDirectoryPath()));
+        if (!Files.isDirectory(workspaceGitLocation.gitStorePath(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        workspaceGitService.excludeDependencyFolders(workspaceGitLocation);
+        return true;
     }
 
     /** Moves the .git folder to the store and checks it; moves it back on failure. Never deletes. */

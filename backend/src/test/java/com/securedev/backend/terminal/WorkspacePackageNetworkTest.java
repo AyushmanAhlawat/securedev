@@ -92,7 +92,7 @@ class WorkspacePackageNetworkTest {
         when(projectToolchainService.requireReadyWorkspaceToolchain(SHARED_PROJECT_ID)).thenReturn(
                 new WorkspaceToolchainLayout(rootDirectory.resolve("toolchain-store/linux-arm64"), List.of(), false));
         when(workspaceContainerRepository.findByCompanyIdAndWorkspaceId(any(), anyString()))
-                .thenAnswer(invocation -> Optional.ofNullable(savedWorkspaceContainers.get(invocation.<String>getArgument(0))));
+                .thenAnswer(invocation -> Optional.ofNullable(savedWorkspaceContainers.get(invocation.<String>getArgument(1))));
         when(workspaceContainerRepository.save(any(WorkspaceContainer.class))).thenAnswer(invocation -> {
             WorkspaceContainer workspaceContainer = invocation.getArgument(0);
             savedWorkspaceContainers.put(workspaceContainer.getWorkspaceId(), workspaceContainer);

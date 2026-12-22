@@ -279,7 +279,8 @@ class PackageRequestLogApiTest {
         workspaceRepository.save(workspace);
         workspaceContainerRuntime.createNetwork(PackageNetworkNames.workspaceNetworkOf(workspaceId), true, Map.of(
                 WorkspaceContainerLabels.ROLE, PackageNetworkNames.WORKSPACE_NETWORK_ROLE,
-                WorkspaceContainerLabels.WORKSPACE_ID, workspaceId));
+                WorkspaceContainerLabels.WORKSPACE_ID, workspaceId,
+                WorkspaceContainerLabels.COMPANY, String.valueOf(companyId)));
         return workspaceId;
     }
 
