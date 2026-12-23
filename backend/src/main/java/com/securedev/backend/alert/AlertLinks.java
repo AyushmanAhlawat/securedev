@@ -12,6 +12,13 @@ final class AlertLinks {
     private AlertLinks() {
     }
 
+    static final String ANTI_LEAK_SECTION = "anti-leak";
+
+    /** One section (tab) of the project page. */
+    static String projectSection(Long sharedProjectId, String section) {
+        return project(sharedProjectId) + "?section=" + section;
+    }
+
     /** The project page. */
     static String project(Long sharedProjectId) {
         return sharedProjectId == null ? HOME : "/projects/" + sharedProjectId;

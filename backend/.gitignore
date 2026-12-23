@@ -48,3 +48,6 @@ toolchain-store/
 package-store/
 service-data/
 preview-gateway/
+
+### Local test inputs (never committed): e.g. the live-baseline schema for LiveBaselineMigrationMysqlTest ###
+.local-test-data/

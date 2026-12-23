@@ -53,6 +53,11 @@ export type PackageRequest = {
   lastSeenAt: string;
 };
 
+/** Where the member left off (paths and positions only; never file content). */
+export type OpenTabState = { path: string; line: number; column: number; scrollTop: number };
+export type PanelLayout = { sidebar: "files" | "changes"; bottomTab: string; bottomHidden: boolean };
+export type ViewState = { tabs: OpenTabState[]; activePath: string | null; panel: PanelLayout | null };
+
 export type AntiLeakPolicy = { copyLineLimit: number; watermarkEnabled: boolean; watermarkText: string };
 
 const base = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -101,6 +106,10 @@ export const workspaceApi = {
   /** The project's package downloads (audit.view); the workspace view keeps its own. */
   packageRequests: (projectId: number, signal?: AbortSignal) =>
     api.get<PackageRequest[]>(`/api/v1/projects/${projectId}/package-requests`, signal),
+  viewState: (workspaceId: string, signal?: AbortSignal) => api.get<ViewState>(`${base(workspaceId)}/view-state`, signal),
+  saveViewState: (workspaceId: string, viewState: ViewState) => api.put<ViewState>(`${base(workspaceId)}/view-state`, viewState),
+  editorSettings: (signal?: AbortSignal) => api.get<{ autosave: boolean }>("/api/v1/me/editor-settings", signal),
+  changeEditorSettings: (autosave: boolean) => api.put<{ autosave: boolean }>("/api/v1/me/editor-settings", { autosave }),
   list: (workspaceId: string, path: string, signal?: AbortSignal) =>
     api.get<FileEntry[]>(`${base(workspaceId)}/files${path ? pathQuery(path) : ""}`, signal),
   read: (workspaceId: string, path: string, signal?: AbortSignal) =>

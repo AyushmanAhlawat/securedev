@@ -65,7 +65,8 @@
 - Think before coding: read the relevant architecture/plan and existing code first, then write the smallest
   correct change. No extra, speculative or unrelated code, no unused abstractions, no "might need later"
   options. If something seems missing from the plan, ask instead of adding it.
-- One feature at a time, in parts. At each checkpoint STOP and wait; use the exact stop phrase the prompt gives.
+- One feature at a time, in parts. Checkpoints are reports only (gate + report, no commit); continue to the next
+  step without waiting. STOP only at the end of the branch (final gate + final report) or where the prompt says so.
 - After a disconnect or token limit: do not redo finished work. Check what exists (files, images, surefire
   reports) and continue from there.
 - Bugs get IDs `<feature>-B<n>`, product gaps `<feature>-G<n>`; report them, don't silently work around them.
@@ -79,8 +80,8 @@
   (e.g. `feature/o3-roles-invites`), `fix/<short-name>` for bug fixes.
 - Before creating a branch: the working tree must be clean and main up to date with origin/main (`git fetch`; if
   main is behind, tell Ayushman to run `git pull`; never pull yourself when there are local changes).
-- Commit on the branch only when Ayushman says "commit" (secret check first). Small, focused commits within a step
-  are fine.
+- One commit per branch, at the end: only when Ayushman says "commit" after the final report (secret check first).
+  No commits at checkpoints.
 - Never push, merge, rebase main or delete branches. When a step is finished, report the branch name, its commits and
   the exact commands to push it; Ayushman opens the pull request and merges it on GitHub.
 - After Ayushman says "merged": switch to main, `git pull`, delete the local branch, create the next step's branch.

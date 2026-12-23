@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,18 +34,23 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
 
     private final AntiLeakProperties antiLeakProperties;
     private final AuditService auditService;
+    /** Step 3: bulk-read detection is a project setting (on/off and threshold). */
+    private final ProjectAntiLeakSettingsService projectAntiLeakSettingsService;
     private final Clock clock;
     private final Map<Long, UserFileReadHistory> fileReadHistoryByUser = new ConcurrentHashMap<>();
 
     @Autowired
-    public WorkspaceFileReadLimiterImpl(AntiLeakProperties antiLeakProperties, AuditService auditService) {
-        this(antiLeakProperties, auditService, Clock.systemUTC());
+    public WorkspaceFileReadLimiterImpl(AntiLeakProperties antiLeakProperties, AuditService auditService,
+                                        ProjectAntiLeakSettingsService projectAntiLeakSettingsService) {
+        this(antiLeakProperties, auditService, projectAntiLeakSettingsService, Clock.systemUTC());
     }
 
     /** For tests: a controllable clock. */
-    WorkspaceFileReadLimiterImpl(AntiLeakProperties antiLeakProperties, AuditService auditService, Clock clock) {
+    WorkspaceFileReadLimiterImpl(AntiLeakProperties antiLeakProperties, AuditService auditService,
+                                 ProjectAntiLeakSettingsService projectAntiLeakSettingsService, Clock clock) {
         this.antiLeakProperties = antiLeakProperties;
         this.auditService = auditService;
+        this.projectAntiLeakSettingsService = projectAntiLeakSettingsService;
         this.clock = clock;
     }
 
@@ -62,7 +68,8 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
 
     @Override
     public void recordFileRead(Long userAccountId, Long sharedProjectId, String normalizedRelativePath) {
-        if (antiLeakProperties.readsPerMinute() <= 0 && antiLeakProperties.bulkReadDistinctFiles() <= 0) {
+        int bulkReadThreshold = projectAntiLeakSettingsService.bulkReadThresholdOf(sharedProjectId);
+        if (antiLeakProperties.readsPerMinute() <= 0 && bulkReadThreshold <= 0) {
             return;
         }
         // Feature I2: installed packages are hidden (404) before any read; should one ever get here, it must
@@ -76,7 +83,7 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
                 fileReadHistoryByUser.computeIfAbsent(userAccountId, id -> new UserFileReadHistory());
         FileReadDecision fileReadDecision;
         synchronized (fileReadHistory) {
-            fileReadDecision = fileReadHistory.recordFileRead(now, sharedProjectId + ":" + normalizedRelativePath);
+            fileReadDecision = fileReadHistory.recordFileRead(now, sharedProjectId, normalizedRelativePath, bulkReadThreshold);
         }
         // Audit outside the lock; descriptions hold limits only, never paths or contents.
         if (fileReadDecision.auditReadLimited()) {
@@ -85,7 +92,7 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
         }
         if (fileReadDecision.auditBulkRead()) {
             auditService.recordAuditEvent(AuditEventType.BULK_READ_SUSPECTED, userAccountId, sharedProjectId,
-                    antiLeakProperties.bulkReadDistinctFiles() + " distinct files read within "
+                    bulkReadThreshold + " distinct files read within "
                             + antiLeakProperties.bulkReadWindow().toMinutes() + " minutes");
         }
         if (fileReadDecision.rejected()) {
@@ -116,13 +123,13 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
     private final class UserFileReadHistory {
 
         private final Deque<Instant> recentReadTimes = new ArrayDeque<>();
-        /** "projectId:path" → last read time, oldest first. */
-        private final LinkedHashMap<String, Instant> distinctFileLastReadTimes = new LinkedHashMap<>();
+        /** Per project: path → last read time, oldest first. */
+        private final Map<Long, LinkedHashMap<String, Instant>> distinctFileLastReadTimes = new HashMap<>();
         private Instant lastReadTime = Instant.EPOCH;
         private Instant lastReadLimitedAuditTime;
-        private Instant lastBulkReadAlertTime;
+        private final Map<Long, Instant> lastBulkReadAlertTimes = new HashMap<>();
 
-        FileReadDecision recordFileRead(Instant now, String distinctFileKey) {
+        FileReadDecision recordFileRead(Instant now, Long sharedProjectId, String path, int bulkReadThreshold) {
             lastReadTime = now;
             if (isOverReadLimit(now)) {
                 boolean auditReadLimited = lastReadLimitedAuditTime == null
@@ -132,7 +139,7 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
                 }
                 return new FileReadDecision(true, auditReadLimited, false); // a refused read is not counted
             }
-            return new FileReadDecision(false, false, recordDistinctFileRead(now, distinctFileKey));
+            return new FileReadDecision(false, false, recordDistinctFileRead(now, sharedProjectId, path, bulkReadThreshold));
         }
 
         private boolean isOverReadLimit(Instant now) {
@@ -151,29 +158,34 @@ public class WorkspaceFileReadLimiterImpl implements WorkspaceFileReadLimiter {
             return false;
         }
 
-        /** @return true if this read reaches the bulk threshold and no alert was raised in the current window */
-        private boolean recordDistinctFileRead(Instant now, String distinctFileKey) {
-            int bulkReadDistinctFiles = antiLeakProperties.bulkReadDistinctFiles();
-            if (bulkReadDistinctFiles <= 0) {
+        /**
+         * @return true if this read reaches the project's bulk threshold and no alert was raised for this project in
+         *         the current window (0 = detection off in this project)
+         */
+        private boolean recordDistinctFileRead(Instant now, Long sharedProjectId, String path, int bulkReadThreshold) {
+            if (bulkReadThreshold <= 0) {
+                distinctFileLastReadTimes.remove(sharedProjectId);
                 return false;
             }
+            LinkedHashMap<String, Instant> projectReads =
+                    distinctFileLastReadTimes.computeIfAbsent(sharedProjectId, id -> new LinkedHashMap<>());
             Instant windowStart = now.minus(antiLeakProperties.bulkReadWindow());
-            Iterator<Map.Entry<String, Instant>> oldestFirst = distinctFileLastReadTimes.entrySet().iterator();
+            Iterator<Map.Entry<String, Instant>> oldestFirst = projectReads.entrySet().iterator();
             while (oldestFirst.hasNext() && !oldestFirst.next().getValue().isAfter(windowStart)) {
                 oldestFirst.remove();
             }
-            distinctFileLastReadTimes.remove(distinctFileKey); // re-insert: keeps the map ordered by last read
-            distinctFileLastReadTimes.put(distinctFileKey, now);
-            if (distinctFileLastReadTimes.size() < bulkReadDistinctFiles) {
+            projectReads.remove(path); // re-insert: keeps the map ordered by last read
+            projectReads.put(path, now);
+            if (projectReads.size() < bulkReadThreshold) {
                 return false;
             }
-            boolean alertAlreadyRaised = lastBulkReadAlertTime != null && lastBulkReadAlertTime.isAfter(windowStart);
-            if (alertAlreadyRaised) {
-                distinctFileLastReadTimes.remove(distinctFileLastReadTimes.keySet().iterator().next()); // stay bounded
+            Instant lastAlert = lastBulkReadAlertTimes.get(sharedProjectId);
+            if (lastAlert != null && lastAlert.isAfter(windowStart)) {
+                projectReads.remove(projectReads.keySet().iterator().next()); // stay bounded
                 return false;
             }
-            lastBulkReadAlertTime = now;
-            distinctFileLastReadTimes.clear();
+            lastBulkReadAlertTimes.put(sharedProjectId, now);
+            projectReads.clear();
             return true;
         }
     }

@@ -94,3 +94,13 @@ cd backend && ./mvnw test -DexcludedGroups=network   # everything but the tests 
 cd backend && ./mvnw test -Dgroups=network           # those, when the internet is fine
 cd frontend && npm run lint && npm test && npm run build
 ```
+
+### Local test inputs (`backend/.local-test-data/`, git-ignored)
+
+`LiveBaselineMigrationMysqlTest` needs the database as it was before Feature O (no Flyway history; V1 is only marked,
+V2 onwards run). The live database has moved past that point, so the input is rebuilt from `V1__baseline.sql`, which
+was written from that schema: apply V1 alone in a throwaway `securedev-mysql-migtest` container (MySQL 26.7.0, a
+database created with `CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` like the live one), then write each table's
+`SHOW CREATE TABLE` to `backend/.local-test-data/live-baseline-schema.sql`, statements separated by a line with `;`.
+Run the test with `-Dsecuredev.test.live-schema=.local-test-data/live-baseline-schema.sql` plus the scratch database's
+`-Dsecuredev.test.mysql-url/-user/-password`. The folder survives restarts and is never committed.

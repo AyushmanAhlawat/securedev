@@ -27,6 +27,9 @@ import java.util.regex.Pattern;
 @Service
 public class SharedProjectServiceImpl implements SharedProjectService {
 
+    static final String REPOSITORY_NOT_CONNECTABLE =
+            "Install the SecureDev GitHub App on this repository and connect it to your company first";
+
     /** GitHub rules: owner = letters/digits/hyphen (max 39); repo = letters/digits/. _ - (max 100). */
     private static final Pattern GITHUB_REPO_OWNER_PATTERN = Pattern.compile("^[A-Za-z0-9-]{1,39}$");
     private static final Pattern GITHUB_REPO_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,100}$");
@@ -91,17 +94,16 @@ public class SharedProjectServiceImpl implements SharedProjectService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow connecting repositories");
         }
 
-        // 1. The SecureDev GitHub App must be installed on this repo.
+        // 1. The SecureDev GitHub App must be installed on this repo, by an installation linked to this company
+        //    (Feature O4: another company's installation is never used). O5-B2: one answer for both, so it never
+        //    tells whether another company connected the repository.
         Long githubAppInstallationId = githubAppClient
                 .findRepositoryInstallationId(githubRepoOwner, githubRepoName)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Install the SecureDev GitHub App on this repository first"));
-        // Feature O4: an installation belongs to one company; another company's installation is never used.
-        githubInstallationRepository.findByCompanyIdAndGithubInstallationId(companyContext.requireCompanyId(),
-                        githubAppInstallationId)
+                .flatMap(installationId -> githubInstallationRepository.findByCompanyIdAndGithubInstallationId(
+                        companyContext.requireCompanyId(), installationId))
                 .filter(installation -> installation.getInstallationStatus() == GithubInstallationStatus.ACTIVE)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Connect GitHub for your company first (this repository's installation is not linked to it)"));
+                .map(installation -> installation.getGithubInstallationId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, REPOSITORY_NOT_CONNECTABLE));
 
         // 2. Only a GitHub admin of the repo may connect it.
         String repositoryAccessToken = githubAppInstallationTokenProvider

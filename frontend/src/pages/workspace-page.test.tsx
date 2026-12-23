@@ -47,6 +47,9 @@ function openWorkspace({ me = meFor("DONE"), permissions = ["project.code.write"
     [`GET ${WS}/files?path=src`]: { status: 200, body: SRC },
     [`GET ${content("src/App.java")}`]: { status: 200, body: APP },
     [`GET ${WS}/services-status`]: { status: 200, body: { workspaceId: "ws-1", services: [] } },
+    [`GET ${WS}/view-state`]: { status: 200, body: { tabs: [], activePath: null, panel: null } },
+    [`PUT ${WS}/view-state`]: { status: 200, body: {} },
+    "GET /api/v1/me/editor-settings": { status: 200, body: { autosave: false } },
     [`GET ${WS}/setup-log`]: { status: 200, body: { workspaceId: "ws-1", state: "NONE" } },
     ...(extra as Record<string, { status: number; body?: unknown }>),
   });
@@ -566,3 +569,135 @@ describe("app previews and packages", () => {
     expect(screen.getByRole("tree", { name: "Files" })).toBeTruthy();
   });
 });
+
+describe("autosave and the saved view", () => {
+  const setDelays = (autosave: number, viewState: number) => {
+    const delays = appConfig.workspace as { autosaveDelayMs: number; viewStateDelayMs: number };
+    const previous = { autosave: delays.autosaveDelayMs, viewState: delays.viewStateDelayMs };
+    delays.autosaveDelayMs = autosave;
+    delays.viewStateDelayMs = viewState;
+    return () => { delays.autosaveDelayMs = previous.autosave; delays.viewStateDelayMs = previous.viewState; };
+  };
+  const puts = (calls: string[]) => calls.filter((call) => call === `PUT ${content("src/App.java")}`).length;
+
+  it("saves a moment after typing stops, once for a burst of edits, and shows Saving… then Saved", async () => {
+    const restore = setDelays(40, 60_000);
+    const calls = openWorkspace({ extra: { "GET /api/v1/me/editor-settings": { status: 200, body: { autosave: true } },
+      [`PUT ${content("src/App.java")}`]: { status: 200, body: { ...APP, version: "v2" } } } });
+    const editor = await openApp();
+    for (const text of ["a", "ab", "abc"]) fireEvent.change(editor, { target: { value: text } });
+    expect(puts(calls)).toBe(0);
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(puts(calls)).toBe(1);
+    expect(bodyOf("PUT", content("src/App.java"))).toEqual({ content: "abc", expectedVersion: "v1" });
+    expect(screen.queryByLabelText("unsaved")).toBeNull();
+    restore();
+  });
+
+  it("never has two saves of a file in flight: edits during a save are saved right after it", async () => {
+    const restore = setDelays(20, 60_000);
+    let versions = 1;
+    const calls = openWorkspace({ extra: { "GET /api/v1/me/editor-settings": { status: 200, body: { autosave: true } },
+      [`PUT ${content("src/App.java")}`]: () => ({ status: 200, body: { ...APP, version: `v${++versions}` } }) } });
+    const faked = globalThis.fetch;
+    const held: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => init?.method === "PUT" && String(input).includes("/files/content")
+      ? new Promise((resolve) => held.push(() => resolve(faked(input, init))))
+      : faked(input, init)));
+    const editor = await openApp();
+    fireEvent.change(editor, { target: { value: "first" } });
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    fireEvent.change(editor, { target: { value: "second" } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(held).toHaveLength(1); // still the one save in flight
+    held[0]();
+    await waitFor(() => expect(held).toHaveLength(2));
+    held[1]();
+    await waitFor(() => expect(puts(calls)).toBe(2));
+    expect(bodyOf("PUT", content("src/App.java"))).toEqual({ content: "second", expectedVersion: "v2" });
+    restore();
+  });
+
+  it("a conflict opens the dialog and autosave waits for the choice; a failed save offers Retry", async () => {
+    const restore = setDelays(20, 60_000);
+    let answer = 409;
+    const calls = openWorkspace({ extra: { "GET /api/v1/me/editor-settings": { status: 200, body: { autosave: true } },
+      [`PUT ${content("src/App.java")}`]: () => (answer === 409
+        ? { status: 409, body: { status: 409, message: "File changed since you opened it" } }
+        : answer === 500 ? { status: 500, body: { status: 500, message: "Could not save file" } } : { status: 200, body: { ...APP, version: "v9" } }) } });
+    const editor = await openApp();
+    fireEvent.change(editor, { target: { value: "mine" } });
+    expect(await screen.findByRole("dialog", { name: "App.java changed elsewhere" })).toBeTruthy();
+    fireEvent.change(editor, { target: { value: "mine, more" } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(puts(calls)).toBe(1); // nothing more while the conflict is open
+    answer = 500;
+    fireEvent.click(screen.getByRole("button", { name: "Keep my version" }));
+    expect(await screen.findByText("Not saved")).toBeTruthy();
+    answer = 200;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    restore();
+  });
+
+  it("with autosave off nothing saves by itself; the switch stores the choice on the server; Ctrl+S still saves", async () => {
+    const restore = setDelays(20, 60_000);
+    const calls = openWorkspace({ extra: {
+      [`PUT ${content("src/App.java")}`]: { status: 200, body: { ...APP, version: "v2" } },
+      "PUT /api/v1/me/editor-settings": { status: 200, body: { autosave: true } } } });
+    const editor = await openApp();
+    fireEvent.change(editor, { target: { value: "typed" } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(puts(calls)).toBe(0);
+    ctrl("s");
+    await waitFor(() => expect(puts(calls)).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Turn autosave on" }));
+    await waitFor(() => expect(bodyOf("PUT", "/api/v1/me/editor-settings")).toEqual({ autosave: true }));
+    expect(screen.getByRole("button", { name: "Turn autosave off" })).toBeTruthy();
+    restore();
+  });
+
+  it("restores the tabs, the active file and the panels after a reload; a file that is gone is dropped quietly", async () => {
+    openWorkspace({ extra: {
+      [`GET ${WS}/view-state`]: { status: 200, body: { tabs: [
+        { path: "src/Gone.java", line: 1, column: 1, scrollTop: 0 }, { path: "src/App.java", line: 4, column: 2, scrollTop: 30 }],
+        activePath: "src/App.java", panel: { sidebar: "changes", bottomTab: "setup", bottomHidden: false } } },
+      [`GET ${content("src/Gone.java")}`]: { status: 404, body: { status: 404, message: "Path not found" } },
+      [`GET ${WS}/changes`]: { status: 200, body: [] },
+    } });
+    expect(await screen.findByLabelText("Editor src/App.java")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close Gone.java" })).toBeNull();
+    expect(screen.queryByText("Path not found")).toBeNull();
+    expect(screen.getByRole("tab", { name: /Changes/ }).getAttribute("aria-selected")).toBe("true");
+    const panel = screen.getByRole("region", { name: "Workspace panel" });
+    expect(within(panel).getByRole("tab", { name: "Setup" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("stores the open tabs (paths and positions only) a moment after they change", async () => {
+    const restore = setDelays(60_000, 30);
+    const calls = openWorkspace();
+    await openApp();
+    await waitFor(() => expect(calls).toContain(`PUT ${WS}/view-state`));
+    await waitFor(() => expect(bodyOf("PUT", `${WS}/view-state`)).toEqual({
+      tabs: [{ path: "src/App.java", line: 1, column: 1, scrollTop: 0 }], activePath: "src/App.java",
+      panel: { sidebar: "files", bottomTab: "terminal", bottomHidden: false } }));
+    expect(JSON.stringify(bodyOf("PUT", `${WS}/view-state`))).not.toContain("class App");
+    restore();
+  });
+});
+
+describe("the anti-leak policy", () => {
+  it("is read again when the window gets focus, so a new copy limit applies without a reload", async () => {
+    let limit = 5;
+    openWorkspace({ extra: { [`GET ${WS}/anti-leak-policy`]: () => ({ status: 200, body: { copyLineLimit: limit, watermarkEnabled: true, watermarkText: "x" } }),
+      [`POST ${WS}/security-events`]: { status: 202 } } });
+    await openApp();
+    limit = 0;
+    fireEvent.focus(window);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fireEvent.click(screen.getByRole("button", { name: "Copy too much" }));
+    expect(await screen.findByText("Copying is turned off for this project.")).toBeTruthy();
+  });
+});
+

@@ -31,9 +31,35 @@ class WorkspaceFileReadLimiterImplTest {
     private final AuditService auditService = mock(AuditService.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-16T10:00:00Z"));
 
+    /** Per project: its bulk-read threshold (0 = off); projects not listed use the server's default. */
+    private final java.util.Map<Long, Integer> projectThresholds = new java.util.HashMap<>();
+
     private WorkspaceFileReadLimiter limiterWith(int readsPerMinute, int bulkReadDistinctFiles) {
+        ProjectAntiLeakSettingsService settings = mock(ProjectAntiLeakSettingsService.class);
+        org.mockito.Mockito.when(settings.bulkReadThresholdOf(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation ->
+                projectThresholds.getOrDefault(invocation.<Long>getArgument(0), bulkReadDistinctFiles));
         return new WorkspaceFileReadLimiterImpl(
-                new AntiLeakProperties(readsPerMinute, bulkReadDistinctFiles, Duration.ofMinutes(10), 0), auditService, clock);
+                new AntiLeakProperties(readsPerMinute, bulkReadDistinctFiles, Duration.ofMinutes(10), 0), auditService,
+                settings, clock);
+    }
+
+    @Test
+    void bulkReadDetectionFollowsEachProjectsOwnSetting() {
+        Long quietProject = 3L;
+        Long strictProject = 4L;
+        projectThresholds.put(quietProject, 0);
+        projectThresholds.put(strictProject, 2);
+        WorkspaceFileReadLimiter workspaceFileReadLimiter = limiterWith(0, 100);
+        for (int file = 0; file < 5; file++) {
+            workspaceFileReadLimiter.recordFileRead(USER_ACCOUNT_ID, quietProject, "src/F" + file + ".java");
+        }
+        verify(auditService, never()).recordAuditEvent(eq(AuditEventType.BULK_READ_SUSPECTED), any(), eq(quietProject), anyString());
+        workspaceFileReadLimiter.recordFileRead(USER_ACCOUNT_ID, strictProject, "src/A.java");
+        workspaceFileReadLimiter.recordFileRead(USER_ACCOUNT_ID, strictProject, "src/B.java");
+        verify(auditService).recordAuditEvent(AuditEventType.BULK_READ_SUSPECTED, USER_ACCOUNT_ID, strictProject,
+                "2 distinct files read within 10 minutes");
+        // Reads in one project never count towards another's threshold.
+        verify(auditService, never()).recordAuditEvent(eq(AuditEventType.BULK_READ_SUSPECTED), any(), eq(SHARED_PROJECT_ID), anyString());
     }
 
     @Test

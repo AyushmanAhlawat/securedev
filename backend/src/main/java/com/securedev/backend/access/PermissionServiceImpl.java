@@ -3,6 +3,7 @@ package com.securedev.backend.access;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.project.ProjectMember;
 import com.securedev.backend.project.ProjectMemberRepository;
+import com.securedev.backend.project.SharedProjectRepository;
 import com.securedev.backend.user.CompanyRole;
 import com.securedev.backend.user.CurrentUserProvider;
 import com.securedev.backend.user.UserAccount;
@@ -25,12 +26,15 @@ public class PermissionServiceImpl implements PermissionService {
     private final CustomRoleRepository customRoleRepository;
     private final UserAccountRepository userAccountRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final SharedProjectRepository sharedProjectRepository;
     private final CurrentUserProvider currentUserProvider;
     private final CompanyContext companyContext;
 
     public PermissionServiceImpl(CustomRoleRepository customRoleRepository, UserAccountRepository userAccountRepository,
                                  ProjectMemberRepository projectMemberRepository,
+                                 SharedProjectRepository sharedProjectRepository,
                                  CurrentUserProvider currentUserProvider, CompanyContext companyContext) {
+        this.sharedProjectRepository = sharedProjectRepository;
         this.customRoleRepository = customRoleRepository;
         this.userAccountRepository = userAccountRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -111,7 +115,9 @@ public class PermissionServiceImpl implements PermissionService {
         Optional<ProjectMember> membership = projectMemberRepository.findMembership(companyId, sharedProjectId,
                 userAccountId);
         boolean managesAllProjects = rolePermissions.contains(Permission.PROJECTS_MANAGE);
-        if (membership.isEmpty() && !managesAllProjects) {
+        // O5-B1: projects.manage covers this company's projects only (never an id of another company or none).
+        if (membership.isEmpty() && (!managesAllProjects
+                || sharedProjectRepository.findByCompanyIdAndSharedProjectId(companyId, sharedProjectId).isEmpty())) {
             return Decision.NO_ACCESS;
         }
         // The member who connected the project holds every project permission there.

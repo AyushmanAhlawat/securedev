@@ -30,6 +30,8 @@ import { useApiResource } from "@/lib/use-api-resource";
 import { parentOf, useFileTree } from "@/lib/use-file-tree";
 import { useOpenFiles, type OpenFile } from "@/lib/use-open-files";
 import { useWorkspaceOpening } from "@/lib/use-workspace-opening";
+import { useWorkspaceViewState } from "@/lib/use-workspace-view-state";
+import type { EditorPosition } from "@/components/workspace/code-editor";
 
 const CodeEditor = lazy(() => import("@/components/workspace/code-editor"));
 
@@ -77,22 +79,35 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
   const project = overview.project;
   const canWrite = overview.permissions.includes(PERMISSIONS.projectCodeWrite) && !project.readOnly;
   const policy = useApiResource(useCallback((signal: AbortSignal) => workspaceApi.antiLeakPolicy(workspaceId, signal), [workspaceId]));
+  // The project's copy limit and watermark may change meanwhile: read again whenever the window gets focus.
+  const { reload: reloadPolicy } = policy;
+  useEffect(() => {
+    window.addEventListener("focus", reloadPolicy);
+    return () => window.removeEventListener("focus", reloadPolicy);
+  }, [reloadPolicy]);
   const sync = useApiResource(useCallback((signal: AbortSignal) => workspaceApi.syncStatus(workspaceId, signal), [workspaceId]));
   // Until the project's policy is known, nothing may be copied.
   const copyLineLimit = policy.state.kind === "ready" ? policy.state.data.copyLineLimit : 0;
   const tree = useFileTree(workspaceId);
-  const tabs = useOpenFiles(workspaceId);
+  const settings = useApiResource(useCallback((signal: AbortSignal) => workspaceApi.editorSettings(signal), []));
+  const [autosaveChoice, setAutosaveChoice] = useState<boolean | null>(null);
+  // Autosave is on unless the member turned it off (stored on the server).
+  const autosaveOn = autosaveChoice ?? (settings.state.kind === "ready" ? settings.state.data.autosave : true);
+  /** Saves and file actions bump it: the changes list reads again (never on a timer). */
+  const [changesKey, setChangesKey] = useState(0);
+  const changed = useCallback(() => setChangesKey((value) => value + 1), []);
+  const tabs = useOpenFiles(workspaceId, { autosave: canWrite && autosaveOn, onSaved: changed });
+  const view = useWorkspaceViewState(workspaceId, tabs,
+    { sidebar: "files", bottomTab: canWrite ? "terminal" : "services", bottomHidden: false });
+  const sidebar = view.panel.sidebar;
+  const setSidebar = (next: "files" | "changes") => view.setPanel((layout) => ({ ...layout, sidebar: next }));
   const [selected, setSelected] = useState<FileEntry | null>(null);
   const [dialog, setDialog] = useState<FileDialog | null>(null);
   const [closing, setClosing] = useState<OpenFile | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const fileAction = useApiAction(async (work: () => Promise<unknown>) => work());
-  const [sidebar, setSidebar] = useState<"files" | "changes">("files");
   const [changeCount, setChangeCount] = useState<number | null>(null);
-  /** Saves and file actions bump it: the changes list reads again (never on a timer). */
-  const [changesKey, setChangesKey] = useState(0);
-  const changed = useCallback(() => setChangesKey((value) => value + 1), []);
   const active = tabs.files.find((file) => file.path === tabs.activePath) ?? null;
   const { save } = tabs;
 
@@ -108,7 +123,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
       const key = event.key.toLowerCase();
       if (key === "s") {
         event.preventDefault();
-        if (canWrite && tabs.activePath) void save(tabs.activePath).then((saved) => saved && changed());
+        if (canWrite && tabs.activePath) void save(tabs.activePath);
       } else if (key === "p") {
         event.preventDefault();
         setQuickOpen(true);
@@ -116,7 +131,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canWrite, save, tabs.activePath, changed]);
+  }, [canWrite, save, tabs.activePath]);
 
   // Unsaved changes: the browser asks before the page is left.
   const unsaved = tabs.files.some((file) => file.content !== file.savedContent);
@@ -239,14 +254,33 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
           <div className="relative min-h-0 flex-1">
             {policy.state.kind === "ready" && policy.state.data.watermarkEnabled && <Watermark text={watermarkText} />}
             <EditorArea active={active} openPaths={tabs.files.map((file) => file.path)} readOnly={!canWrite}
-                        copyLineLimit={copyLineLimit} onChange={tabs.edit} onCopyBlocked={onCopyBlocked} />
+                        copyLineLimit={copyLineLimit} onChange={tabs.edit} onCopyBlocked={onCopyBlocked}
+                        initialPositions={view.initialPositions} onViewChange={view.reportPosition} />
           </div>
           <BottomPanel workspaceId={workspaceId} projectId={project.projectId} canWrite={canWrite}
+                       tab={view.panel.bottomTab} onTabChange={(next) => view.setPanel((layout) => ({ ...layout, bottomTab: next }))}
+                       hidden={view.panel.bottomHidden} onHiddenChange={(next) => view.setPanel((layout) => ({ ...layout, bottomHidden: next }))}
                        canSeePackages={overview.permissions.includes(PERMISSIONS.auditView)} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked}
                        watermark={policy.state.kind === "ready" && policy.state.data.watermarkEnabled ? watermarkText : null} />
           <footer className="flex min-h-8 flex-wrap items-center gap-3 border-t border-line bg-panel px-3 py-1 text-xs text-muted" role="status">
             {active && <span className="font-mono">{active.path}</span>}
-            {active?.saving && <span>{copy.editor.saving}</span>}
+            {active?.saveState === "saving" && <span>{copy.editor.saving}</span>}
+            {active?.saveState === "saved" && active.content === active.savedContent && <span>{copy.editor.saved}</span>}
+            {active?.saveState === "failed" && (
+              <span className="flex items-center gap-1 text-warn">
+                {copy.editor.notSaved}
+                <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => void tabs.save(active.path)}>{copy.editor.retry}</Button>
+              </span>
+            )}
+            {canWrite && (
+              <Button size="sm" variant="ghost" className="ml-auto h-6 px-2" aria-label={copy.editor.autosaveLabel(autosaveOn)}
+                      onClick={() => {
+                        setAutosaveChoice(!autosaveOn);
+                        workspaceApi.changeEditorSettings(!autosaveOn).catch(() => setAutosaveChoice(autosaveOn));
+                      }}>
+                {autosaveOn ? copy.editor.autosaveOn : copy.editor.autosaveOff}
+              </Button>
+            )}
             {!canWrite && <span>{copy.editor.readOnlyNote}</span>}
             {notice && <span className="text-warn">{notice}</span>}
             {active?.status === "ready" && active.failure !== undefined && <ApiErrorNotice error={active.failure} />}
@@ -276,19 +310,21 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
       <QuickOpenDialog open={quickOpen} files={tree.knownFiles} copy={copy.quickOpen}
                        onOpen={(path) => { setQuickOpen(false); void tabs.open(path); }} onClose={() => setQuickOpen(false)} />
       <SaveConflictDialog conflict={tabs.conflict} copy={{ ...copy.conflict, cancel: copy.cancel }} copyLineLimit={copyLineLimit}
-                          loadingLabel={copy.editor.loadingFile} onKeepMine={() => void tabs.keepMine().then(changed)} onUseTheirs={tabs.takeTheirs}
+                          loadingLabel={copy.editor.loadingFile} onKeepMine={() => void tabs.keepMine()} onUseTheirs={tabs.takeTheirs}
                           onCancel={tabs.dismissConflict} onCopyBlocked={onCopyBlocked} />
     </div>
   );
 }
 
-function EditorArea({ active, openPaths, readOnly, copyLineLimit, onChange, onCopyBlocked }: {
+function EditorArea({ active, openPaths, readOnly, copyLineLimit, onChange, onCopyBlocked, initialPositions, onViewChange }: {
   active: OpenFile | null;
   openPaths: string[];
   readOnly: boolean;
   copyLineLimit: number;
   onChange: (path: string, value: string) => void;
   onCopyBlocked: () => void;
+  initialPositions: Record<string, EditorPosition>;
+  onViewChange: (path: string, position: EditorPosition) => void;
 }) {
   if (!active) return <p className="p-6 text-sm text-muted">{copy.editor.empty}</p>;
   if (active.status === "loading") return <LoadingState label={copy.editor.loadingFile} />;
@@ -303,7 +339,8 @@ function EditorArea({ active, openPaths, readOnly, copyLineLimit, onChange, onCo
   return (
     <Suspense fallback={<LoadingState label={copy.editor.loadingFile} />}>
       <CodeEditor path={active.path} value={active.content} openPaths={openPaths} readOnly={readOnly}
-                  copyLineLimit={copyLineLimit} onChange={onChange} onCopyBlocked={onCopyBlocked} />
+                  copyLineLimit={copyLineLimit} onChange={onChange} onCopyBlocked={onCopyBlocked}
+                  initialPositions={initialPositions} onViewChange={onViewChange} />
     </Suspense>
   );
 }

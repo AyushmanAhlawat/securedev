@@ -11,6 +11,8 @@ public enum AlertType {
     SETUP_FAILED(AlertSeverity.WARNING),
     SERVICE_FAILED(AlertSeverity.WARNING),
     PREVIEW_DISABLED(AlertSeverity.INFO),
+    PREVIEW_ENABLED(AlertSeverity.INFO),
+    ANTI_LEAK_SETTINGS_CHANGED(AlertSeverity.INFO),
     SESSION_NEW(AlertSeverity.INFO),
     PASSWORD_CHANGED(AlertSeverity.WARNING),
     GITHUB_IDENTITY_UNLINKED(AlertSeverity.WARNING),
