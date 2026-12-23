@@ -44,4 +44,6 @@ export const appConfig = {
   githubPopup: { width: 1000, height: 800, pollIntervalMs: 3000 },
   /** The bell asks for the unread count this often while the tab is visible (SSE/WebSocket later: J). */
   alertPollIntervalMs: 60_000,
+  /** Workspace page: how often a workspace being prepared is asked about; the editor's file size limit (server's too). */
+  workspace: { preparePollIntervalMs: 2000, maxFileBytes: 5 * 1024 * 1024 },
 } as const;

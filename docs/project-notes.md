@@ -113,6 +113,12 @@ No history, logs or test output here. Keep under ~150 lines.
   `/projects/:id` (`GET /api/v1/projects/{id}/overview` returns the project permissions; sections follow the server's
   rules). O3-B2: legacy GitHub sign-in refuses accounts with a password. Project alerts open `/projects/:id`; setup
   and service failures and default-branch updates open the workspace. Home-G1 done. — checkpoint pending.
+- **Workspace UI** on `feature/workspace-ui` (W1–W4): W1 built — `/workspace/:projectId` (overview → open/poll
+  workspace), lazy explorer, tabs, Monaco 0.58 bundled locally (workers via `?worker`, own chunk, no CDN), save with
+  the opened version (409 → both versions, keep mine / take theirs), new/rename/delete, Ctrl/Cmd+S/P, read-only
+  mode, copy limit + watermark + no drag-out (content in memory only). W1 approved.
+- **dompurify override:** `frontend/package.json` `overrides` pins dompurify ^3.5.1 because Monaco 0.58 pins a
+  vulnerable 3.4.17; drop the override once a Monaco release depends on a fixed dompurify (check `npm ls dompurify`).
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -121,7 +127,8 @@ No history, logs or test output here. Keep under ~150 lines.
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
 - **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations, V6 roles/invites, V7 G-O4 rename).
-- **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
+- **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side. `copyLineLimit` = the most
+  lines copied at once, **0 = copying blocked** (H's policy definition; the workspace UI follows it).
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).
 - **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.
 - **I4 notes:** Vite needs `--host 0.0.0.0` (ignores `HOST`); 30 s ticket must be opened at once.
@@ -131,6 +138,8 @@ No history, logs or test output here. Keep under ~150 lines.
   through a link; edit it in the terminal"; reads still follow links that stay inside /workspace.
 
 ## J (hardening) — one line each
+- W1-G1: server-side file index for quick open (Ctrl/Cmd+P), scoped to the member's folders; today it searches only
+  the folders opened in the explorer.
 - Alerts/bell push via SSE or WebSocket instead of the 60 s poll.
 - Production previews on a separate registrable domain; refuse to start if the preview suffix is under the API domain.
 - Wildcard TLS for previews (`https`, Secure `__Host-` cookie); listener behind the TLS proxy.

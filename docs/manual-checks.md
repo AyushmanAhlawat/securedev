@@ -61,6 +61,21 @@ Needs the workspace UI or Postman until the IDE screen exists.
 - [ ] Symlink attempt from the member terminal (canary in `backend/target/`, removed afterwards): a link to it inside
       `src` → read, save, rename and delete through it are refused or stay inside the workspace; the canary is unchanged.
 
+## Workspace UI — W1 layout, explorer, editor (feature/workspace-ui)
+Automated: `workspace-page.test.tsx` (opening states, explorer, tabs, save + conflict, read-only, file actions,
+quick open, copy report), `copy-guard.test.ts`. Monaco itself (real editor, workers, copy interception) only runs in a
+browser:
+- [ ] Open payflow from Home as #5 (folder `src`): only `src` and the build files; `node_modules`/`.git` never shown.
+- [ ] Syntax highlighting for .java/.ts/.json/.md; no network requests to any CDN (DevTools → Network, filter "monaco").
+- [ ] Copy 5 lines works; 6 lines is refused with the message (project limit 5); right-click menu is absent; a
+      selection can't be dragged out.
+- [ ] Watermark shows name · company · time over the editor (and disappears if the owner turns it off).
+- [ ] Ctrl/Cmd+S saves (no browser "save page"); edit the same file in the terminal first → conflict dialog with both
+      versions; "Keep my version" / "Use the file as it is now".
+- [ ] Ctrl/Cmd+P quick open; new file/folder, rename, delete (folder asks for "everything in it").
+- [ ] A viewer (VIEWER role) sees no write buttons and can't type in the editor.
+- [ ] Leaving the page with unsaved changes asks first.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).
