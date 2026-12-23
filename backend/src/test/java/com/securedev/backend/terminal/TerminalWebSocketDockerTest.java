@@ -94,7 +94,7 @@ class TerminalWebSocketDockerTest {
         workspaceContainerRuntime.startContainer(containerId);
         RunningWorkspaceContainer runningWorkspaceContainer =
                 new RunningWorkspaceContainer(workspaceId, containerId, SHARED_PROJECT_ID);
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, workspaceId))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, workspaceId))
                 .thenReturn(runningWorkspaceContainer);
         when(workspaceContainerService.openWorkspaceShell(any(), anyInt(), anyInt(), any()))
                 .thenAnswer(invocation -> workspaceContainerRuntime.openInteractiveShell(containerId,

@@ -59,6 +59,7 @@ public class WorkspaceSetupRerunServiceImpl implements WorkspaceSetupRerunServic
     @Override
     public WorkspaceSetupLogResponse requestRerun(Long actingUserAccountId, String workspaceId) {
         WorkspaceAccessContext workspaceAccessContext = workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId);
+        workspaceAccessContext.projectAccessGrant().requireCodeWrite(); // Feature O3
         Long sharedProjectId = workspaceAccessContext.projectAccessGrant().sharedProjectId();
         requireStartable(workspaceSetupRunner.checkRerun(workspaceId, sharedProjectId));
         Instant now = clock.instant();

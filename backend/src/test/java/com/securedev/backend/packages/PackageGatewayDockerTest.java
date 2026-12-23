@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -44,7 +45,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Verdaccio refuses publish/sign-up even when called directly, the rate limit answers 429, the access log has no
  * headers, and a cached npm package is still served with the internet (egress) disconnected.
  * Runs only when Docker and the package images are present. Uses its own "itest" names: never the live proxies.
+ * Tagged "network": needs npm and crates.io through the package gateway, so it may fail when the internet is
+ * slow; the gate runs and reports it apart.
  */
+@Tag("network")
 @EnabledIf("com.securedev.backend.packages.PackageGatewayDockerTest#dockerWithPackageImagesAvailable")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class PackageGatewayDockerTest {

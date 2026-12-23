@@ -32,4 +32,10 @@ public interface WorkspaceService {
 
     /** Used by the file module before every file operation. Same 404 rules as getWorkspace. */
     WorkspaceAccessContext requireWorkspaceAccess(Long actingUserAccountId, String workspaceId);
+
+    /** Feature O3: does this member have a workspace (any status) in this project? */
+    boolean hasWorkspaceInProject(Long sharedProjectId, Long userAccountId);
+
+    /** Feature O3 (O3-G4): each workspace of this member and what they may still do there. */
+    java.util.List<WorkspaceAccessState> listWorkspaceAccessOfUser(Long userAccountId);
 }

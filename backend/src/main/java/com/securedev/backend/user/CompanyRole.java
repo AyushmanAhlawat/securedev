@@ -1,7 +1,13 @@
 package com.securedev.backend.user;
 
-/** Feature O2: the company-level role until O3 brings roles and permissions (the company's signer is OWNER). */
+/**
+ * Feature O3: a member's company role. The four built-in roles have fixed permissions (see access.BuiltInRoles);
+ * CUSTOM means the permissions of the member's custom role (user_accounts.custom_role_id).
+ */
 public enum CompanyRole {
     OWNER,
-    MEMBER
+    ADMIN,
+    DEVELOPER,
+    VIEWER,
+    CUSTOM
 }

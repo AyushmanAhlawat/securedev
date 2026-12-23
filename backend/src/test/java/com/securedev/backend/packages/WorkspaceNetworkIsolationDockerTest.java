@@ -21,6 +21,7 @@ import com.securedev.backend.runtime.WorkspaceContainerSummary;
 import com.securedev.backend.runtime.WorkspaceRuntimeProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.util.FileSystemUtils;
@@ -44,7 +45,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * nothing else: not the internet (by IP or name), not the host, not Verdaccio, not the gateway's other addresses,
  * and not another workspace's container. Its package settings are present.
  * Runs only when Docker and the base + package images are present. Uses its own "itest" names and labels.
+ * Tagged "network": needs npm and crates.io through the package gateway, so it may fail when the internet is
+ * slow; the gate runs and reports it apart.
  */
+@Tag("network")
 @EnabledIf("com.securedev.backend.packages.WorkspaceNetworkIsolationDockerTest#dockerWithImagesAvailable")
 class WorkspaceNetworkIsolationDockerTest {
 

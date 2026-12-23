@@ -1,5 +1,8 @@
 package com.securedev.backend.project;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 
 /**
@@ -8,23 +11,39 @@ import java.util.List;
  * @param sharedFolderPath  null = whole project, otherwise the only allowed folder (e.g. "src")
  * @param readOnlyFileNames root-level build files a FOLDER member may read but never save or commit
  *                          (always empty for whole-project access)
+ * @param canWriteCode      Feature O3: the role may change code here (PROJECT_CODE_WRITE); false = read-only (VIEWER)
  */
 public record ProjectAccessGrant(
         Long sharedProjectId,
         Long userAccountId,
         ProjectMemberRole projectMemberRole,
         String sharedFolderPath,
-        List<String> readOnlyFileNames
+        List<String> readOnlyFileNames,
+        boolean canWriteCode
 ) {
+    static final String READ_ONLY_MESSAGE = "Your role can view this project but not change it";
+
 
     public ProjectAccessGrant {
         readOnlyFileNames = sharedFolderPath == null || readOnlyFileNames == null ? List.of() : List.copyOf(readOnlyFileNames);
     }
 
-    /** No read-only build files. */
+    /** No read-only build files; may change code. */
     public ProjectAccessGrant(Long sharedProjectId, Long userAccountId, ProjectMemberRole projectMemberRole,
                               String sharedFolderPath) {
-        this(sharedProjectId, userAccountId, projectMemberRole, sharedFolderPath, List.of());
+        this(sharedProjectId, userAccountId, projectMemberRole, sharedFolderPath, List.of(), true);
+    }
+
+    /**
+     * Feature O3: every change to code (save, create, terminal, commit, push, pull request, discard, branch, setup,
+     * preview) asks this first.
+     *
+     * @throws ResponseStatusException 403 for read-only access
+     */
+    public void requireCodeWrite() {
+        if (!canWriteCode) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, READ_ONLY_MESSAGE);
+        }
     }
 
     /**

@@ -1,5 +1,11 @@
 package com.securedev.backend.onboarding;
 
+import com.securedev.backend.access.RoleAssignment;
+import com.securedev.backend.access.RoleService;
+import com.securedev.backend.invite.InviteRepository;
+import com.securedev.backend.user.UserAccountStatus;
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
 import com.securedev.backend.company.Company;
@@ -19,7 +25,6 @@ import com.securedev.backend.onboarding.OnboardingResponses.RepositoryChoice;
 import com.securedev.backend.project.SharedProjectRepository;
 import com.securedev.backend.project.SharedProjectService;
 import com.securedev.backend.project.dto.SharedProjectResponse;
-import com.securedev.backend.user.CompanyRole;
 import com.securedev.backend.user.CurrentUserProvider;
 import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountRepository;
@@ -43,8 +48,6 @@ import java.util.List;
 public class OnboardingService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OnboardingService.class);
-    static final String GITHUB_MANAGE = "github.manage";
-    static final List<String> OWNER_PERMISSIONS = List.of(GITHUB_MANAGE, "projects.create", "members.invite");
     static final int MAX_REPOSITORIES_PER_REQUEST = 50;
 
     private final CompanyRepository companyRepository;
@@ -56,12 +59,21 @@ public class OnboardingService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
     private final Clock clock;
+    private final PermissionService permissionService;
+    private final InviteRepository inviteRepository;
+    private final RoleService roleService;
 
     public OnboardingService(CompanyRepository companyRepository, UserAccountRepository userAccountRepository,
                              GithubInstallationRepository githubInstallationRepository,
                              SharedProjectRepository sharedProjectRepository, SharedProjectService sharedProjectService,
                              GithubAppClient githubAppClient, CurrentUserProvider currentUserProvider,
-                             AuditService auditService) {
+                             AuditService auditService,
+                             PermissionService permissionService,
+                             InviteRepository inviteRepository,
+                             RoleService roleService) {
+        this.roleService = roleService;
+        this.inviteRepository = inviteRepository;
+        this.permissionService = permissionService;
         this.companyRepository = companyRepository;
         this.userAccountRepository = userAccountRepository;
         this.githubInstallationRepository = githubInstallationRepository;
@@ -78,13 +90,16 @@ public class OnboardingService {
         UserAccount user = currentUserProvider.getCurrentUserAccount();
         Company company = companyRepository.findById(user.getCompanyId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in"));
-        boolean owner = user.getCompanyRole() == CompanyRole.OWNER;
+        java.util.Set<Permission> permissions = permissionService.permissionsOf(user);
         boolean githubConnected = isGithubConnected(company.getCompanyId());
         long projectCount = sharedProjectRepository.countByCompanyId(company.getCompanyId());
         return new MeResponse(new MeUser(user.getUserAccountId(), user.getDisplayName(), user.getEmail(),
                 user.getGithubLogin()), new MeCompany(company.getCompanyId(), company.getName(), company.getSlug()),
-                user.getCompanyRole().name(), owner ? OWNER_PERMISSIONS : List.of(),
-                new Onboarding(githubConnected, projectCount, nextStep(company, owner, githubConnected, projectCount).name()));
+                user.getCompanyRole().name(),
+                roleService.nameOf(new RoleAssignment(user.getCompanyRole(), user.getCustomRoleId())),
+                permissions.stream().map(Permission::key).sorted().toList(),
+                new Onboarding(githubConnected, projectCount, nextStep(company,
+                        permissions.contains(Permission.MEMBERS_INVITE), githubConnected, projectCount).name()));
     }
 
     /** The gate: true while the signed-in company has not connected GitHub or chosen a repository. */
@@ -100,7 +115,7 @@ public class OnboardingService {
 
     @Transactional(readOnly = true)
     public List<InstallationRepositoryResponse> listRepositories() {
-        UserAccount user = requireGithubManager();
+        UserAccount user = permissionService.requirePermission(Permission.PROJECTS_CREATE);
         List<InstallationRepositoryResponse> repositories = new ArrayList<>();
         for (GithubInstallation installation : activeInstallations(user.getCompanyId())) {
             for (GithubAccessibleRepository repository : listOf(installation)) {
@@ -117,7 +132,7 @@ public class OnboardingService {
     /** Only repositories the company's own installations can access become projects. */
     @Transactional
     public List<CreatedProjectResponse> chooseRepositories(List<RepositoryChoice> choices) {
-        UserAccount user = requireGithubManager();
+        UserAccount user = permissionService.requirePermission(Permission.PROJECTS_CREATE);
         if (choices == null || choices.isEmpty() || choices.size() > MAX_REPOSITORIES_PER_REQUEST) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose 1 to 50 repositories");
         }
@@ -152,20 +167,22 @@ public class OnboardingService {
 
     @Transactional
     public void skipTeamInvite() {
-        UserAccount user = requireGithubManager();
+        UserAccount user = permissionService.requirePermission(Permission.MEMBERS_INVITE);
         companyRepository.findById(user.getCompanyId()).ifPresent(company -> company.skipTeamInvite(clock.instant()));
         auditService.recordAuditEvent(AuditEventType.ONBOARDING_INVITE_SKIPPED, user.getUserAccountId(), null, null);
     }
 
-    private OnboardingStep nextStep(Company company, boolean owner, boolean githubConnected, long projectCount) {
+    private OnboardingStep nextStep(Company company, boolean mayInvite, boolean githubConnected, long projectCount) {
         if (!githubConnected) {
             return OnboardingStep.CONNECT_GITHUB;
         }
         if (projectCount == 0) {
             return OnboardingStep.CHOOSE_REPOSITORIES;
         }
-        if (owner && company.getTeamInviteSkippedAt() == null
-                && userAccountRepository.countByCompanyId(company.getCompanyId()) <= 1) {
+        if (mayInvite && company.getTeamInviteSkippedAt() == null
+                && userAccountRepository.countByCompanyIdAndUserStatusNot(company.getCompanyId(),
+                UserAccountStatus.REMOVED) <= 1
+                && !inviteRepository.existsByCompanyId(company.getCompanyId())) {
             return OnboardingStep.INVITE_TEAM;
         }
         return OnboardingStep.DONE;
@@ -192,12 +209,5 @@ public class OnboardingService {
         }
     }
 
-    /** Until O3: github.manage = the company OWNER. */
-    UserAccount requireGithubManager() {
-        UserAccount user = currentUserProvider.getCurrentUserAccount();
-        if (user.getCompanyRole() != CompanyRole.OWNER) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only your company's owner can connect GitHub");
-        }
-        return user;
-    }
+
 }

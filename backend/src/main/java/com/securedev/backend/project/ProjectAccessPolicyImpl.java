@@ -1,5 +1,8 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
+
 import com.securedev.backend.company.CompanyContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -16,10 +19,12 @@ public class ProjectAccessPolicyImpl implements ProjectAccessPolicy {
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectBuildFilesRepository projectBuildFilesRepository;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectAccessPolicyImpl(ProjectMemberRepository projectMemberRepository,
                                    ProjectBuildFilesRepository projectBuildFilesRepository,
-                                   CompanyContext companyContext) {
+                                   CompanyContext companyContext, PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectMemberRepository = projectMemberRepository;
         this.projectBuildFilesRepository = projectBuildFilesRepository;
@@ -61,7 +66,8 @@ public class ProjectAccessPolicyImpl implements ProjectAccessPolicy {
                 userAccountId,
                 projectMember.getProjectMemberRole(),
                 projectMember.getSharedFolderPath(),
-                readOnlyFileNames);
+                readOnlyFileNames,
+                permissionService.hasProjectPermission(userAccountId, sharedProjectId, Permission.PROJECT_CODE_WRITE));
     }
 
     @Override

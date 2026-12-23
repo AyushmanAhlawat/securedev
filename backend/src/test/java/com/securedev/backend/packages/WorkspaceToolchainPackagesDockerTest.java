@@ -20,6 +20,7 @@ import com.securedev.backend.runtime.WorkspaceContainerSummary;
 import com.securedev.backend.runtime.WorkspaceRuntimeProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.util.FileSystemUtils;
@@ -45,7 +46,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (node, pnpm, rust; mounted read-only): npm installs through the gateway, an install from a non-registry URL
  * fails within seconds with a clear error, and cargo fetches and builds a crate through the crates cache.
  * Runs only when Docker, the images and those toolchains are present. Uses its own "itest" names.
+ * Tagged "network": needs npm and crates.io through the package gateway, so it may fail when the internet is
+ * slow; the gate runs and reports it apart.
  */
+@Tag("network")
 @EnabledIf("com.securedev.backend.packages.WorkspaceToolchainPackagesDockerTest#dockerImagesAndToolchainsAvailable")
 class WorkspaceToolchainPackagesDockerTest {
 

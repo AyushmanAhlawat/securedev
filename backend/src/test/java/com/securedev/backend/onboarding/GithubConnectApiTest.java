@@ -97,7 +97,7 @@ class GithubConnectApiTest {
     void freshCompanyAndGithub() {
         suffix = UUID.randomUUID().toString().substring(0, 8);
         companyId = testTenants.newCompanyId();
-        owner = testTenants.user(companyId, ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE),
+        owner = testTenants.owner(companyId, ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE),
                 "gc-owner-" + suffix, "Owner");
         jdbcTemplate.update("UPDATE user_accounts SET company_role = 'OWNER' WHERE user_account_id = ?",
                 owner.getUserAccountId());

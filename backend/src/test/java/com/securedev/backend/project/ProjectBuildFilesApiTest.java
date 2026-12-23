@@ -152,7 +152,7 @@ class ProjectBuildFilesApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("bf-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("bf-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("bf-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -287,7 +287,7 @@ class ProjectBuildFilesApiTest {
         signInAs(memberUserAccount);
         putBuildFiles("{\"fileNames\":[\"package.json\"]}")
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can change the build files"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow changing the build files"));
 
         signInAs(ownerUserAccount);
         for (String badBody : List.of("{\"fileNames\":[\"src/App.java\"]}", "{\"fileNames\":[\"../etc\"]}",
@@ -334,6 +334,10 @@ class ProjectBuildFilesApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

@@ -38,7 +38,7 @@ class TerminalSessionTicketServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, WORKSPACE_ID))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, WORKSPACE_ID))
                 .thenReturn(new RunningWorkspaceContainer(WORKSPACE_ID, "container-1", 2L));
         terminalSessionTicketService = new TerminalSessionTicketServiceImpl(workspaceContainerService,
                 new TerminalProperties(List.of(), Duration.ofSeconds(30), 65536, Duration.ofMinutes(30)), clock, TestCompanies.fixedContext(companyId));
@@ -86,9 +86,9 @@ class TerminalSessionTicketServiceImplTest {
 
     @Test
     void sameChecksAsEnsureRunningIncluding409ToolchainNotReady() {
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, "ws-notready"))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, "ws-notready"))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Toolchain not ready"));
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, "ws-someone"))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, "ws-someone"))
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
 
         ResponseStatusException notReady = assertThrows(ResponseStatusException.class,

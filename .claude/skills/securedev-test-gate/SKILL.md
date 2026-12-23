@@ -16,6 +16,9 @@ run it in the background and report when it finishes.
 2. **Full suite:** `./mvnw clean test -Dsecuredev.build.dir=target-gate > <scratch>/gate.log 2>&1`. Always into
    `target-gate/` (surefire reports in `target-gate/surefire-reports/`), never `target/`: the dev backend runs from
    `target/classes`. Every other build or test run of Claude's uses the same `-Dsecuredev.build.dir=target-gate`.
+   The main run excludes tests tagged `network` (`-DexcludedGroups=network`: package-gateway Docker tests that need
+   npm and crates.io); run them next with `./mvnw surefire:test -Dsecuredev.build.dir=target-gate -Dgroups=network`
+   and report them on their own line. A network-only failure is reported as such (re-run once), not as a code failure.
 3. **Record** the last `Tests run: N, Failures: F, Errors: E, Skipped: S` line and `BUILD SUCCESS/FAILURE`;
    list every `<<< FAIL` test by name (never paste file contents or secrets).
 4. **Leak scan** of the test log, counts only (`grep -c`), never print matching lines:

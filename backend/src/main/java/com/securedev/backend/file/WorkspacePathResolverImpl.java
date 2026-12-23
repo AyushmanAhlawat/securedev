@@ -185,9 +185,10 @@ public class WorkspacePathResolverImpl implements WorkspacePathResolver {
         }
     }
 
-    /** A save's or create's write rules: build files, then the member's shared folder. */
+    /** A save's or create's write rules: the role may change code, build files, then the member's shared folder. */
     private void requireWritable(WorkspaceAccessContext workspaceAccessContext, String normalizedRelativePath) {
         ProjectAccessGrant projectAccessGrant = workspaceAccessContext.projectAccessGrant();
+        projectAccessGrant.requireCodeWrite(); // Feature O3: read-only roles (VIEWER) never write
         if (projectAccessGrant.isReadOnlyPath(normalizedRelativePath)) {
             auditService.recordAuditEvent(AuditEventType.ACCESS_DENIED, projectAccessGrant.userAccountId(),
                     projectAccessGrant.sharedProjectId(), "read-only build file: " + AuditedPaths.of(normalizedRelativePath));

@@ -76,7 +76,7 @@ class ProjectDefaultBranchApiTest {
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
         githubRepoName = "db-repo-" + uniqueSuffix;
-        Long ownerUserAccountId = testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
+        Long ownerUserAccountId = testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
                 "db-owner-" + uniqueSuffix, null).getUserAccountId();
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(ownerUserAccountId);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));

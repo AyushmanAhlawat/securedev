@@ -110,7 +110,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     @Override
     public CreateBranchResponse createBranch(Long actingUserAccountId, String workspaceId,
                                              CreateBranchRequest createBranchRequest) {
-        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
         String branchName;
         try {
             branchName = branchNamePolicy.buildMemberBranchName(
@@ -179,7 +179,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
                 .map(WorkspaceChangeServiceImpl::normalizeRequestedPath)
                 .distinct()
                 .toList();
-        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
 
         return withWorkspaceGitLock(workspaceId, () -> {
             List<GitChangedFile> changedFiles = listChangedFilesInScope(workspaceChangeContext);
@@ -223,7 +223,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     @Override
     public CommitResponse commit(Long actingUserAccountId, String workspaceId, CommitRequest commitRequest) {
         String commitMessage = requireCommitMessage(commitRequest);
-        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
         WorkspaceGitLocation workspaceGitLocation = workspaceChangeContext.workspaceGitLocation();
 
         return withWorkspaceGitLock(workspaceId, () -> {
@@ -250,7 +250,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
 
     @Override
     public PushResponse push(Long actingUserAccountId, String workspaceId, PushBranchRequest pushBranchRequest) {
-        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
         WorkspaceProjectCoordinates projectCoordinates = workspaceChangeContext.projectCoordinates();
         WorkspaceGitLocation workspaceGitLocation = workspaceChangeContext.workspaceGitLocation();
 
@@ -294,7 +294,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
         if (pullRequestBody.length() > MAX_PULL_REQUEST_BODY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "body must be at most 10000 characters");
         }
-        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
         WorkspaceProjectCoordinates projectCoordinates = workspaceChangeContext.projectCoordinates();
 
         String headBranchName = withWorkspaceGitLock(workspaceId, () -> requireValidBranchNameOrCurrent(
@@ -328,6 +328,13 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     }
 
     // ---------- checks ----------
+
+    /** Feature O3: a change to code (branch, discard, commit, push, pull request): read-only roles get 403. */
+    private WorkspaceChangeContext requireWritableChangeContext(Long actingUserAccountId, String workspaceId) {
+        WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
+        workspaceChangeContext.projectAccessGrant().requireCodeWrite();
+        return workspaceChangeContext;
+    }
 
     /** 404 not mine / no project access, 409 not READY; plus the repo facts and the caller's identity. */
     private WorkspaceChangeContext requireWorkspaceChangeContext(Long actingUserAccountId, String workspaceId) {

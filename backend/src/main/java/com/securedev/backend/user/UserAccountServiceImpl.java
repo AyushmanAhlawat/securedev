@@ -37,6 +37,9 @@ public class UserAccountServiceImpl implements UserAccountService {
         }
         // Returning user: keep the profile in sync (username can change on GitHub); saved at the end of the transaction.
         UserAccount userAccount = linkedUserAccounts.getFirst();
+        if (userAccount.getUserStatus() == UserAccountStatus.REMOVED) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_LINKED_ACCOUNT_MESSAGE); // Feature O3
+        }
         userAccount.updateGithubProfile(githubLogin, displayName);
         return userAccount;
     }

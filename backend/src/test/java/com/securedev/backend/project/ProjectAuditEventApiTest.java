@@ -1,5 +1,8 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
+
 import com.securedev.backend.company.TestTenants;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -42,6 +45,10 @@ class ProjectAuditEventApiTest {
     @MockitoBean
     private ProjectAccessPolicy projectAccessPolicy;
 
+    /** Feature O3: who may view the audit log is the permission service's answer (audit.view). */
+    @MockitoBean
+    private PermissionService permissionService;
+
     @BeforeEach
     void signIn() {
         companyId = testTenants.newCompanyId();
@@ -52,6 +59,8 @@ class ProjectAuditEventApiTest {
     private void grantRole(Long sharedProjectId, ProjectMemberRole projectMemberRole) {
         when(projectAccessPolicy.requireProjectMembership(SIGNED_IN_USER_ID, sharedProjectId))
                 .thenReturn(new ProjectAccessGrant(sharedProjectId, SIGNED_IN_USER_ID, projectMemberRole, null));
+        when(permissionService.hasProjectPermission(SIGNED_IN_USER_ID, sharedProjectId, Permission.AUDIT_VIEW))
+                .thenReturn(projectMemberRole == ProjectMemberRole.OWNER);
     }
 
     @Test

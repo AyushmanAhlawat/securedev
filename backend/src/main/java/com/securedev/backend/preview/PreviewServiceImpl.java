@@ -88,6 +88,7 @@ public class PreviewServiceImpl implements PreviewService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Port must be between " + MIN_PORT + " and " + MAX_PORT);
         }
         WorkspaceAccessContext workspaceAccessContext = workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId);
+        workspaceAccessContext.projectAccessGrant().requireCodeWrite(); // Feature O3
         Long sharedProjectId = workspaceAccessContext.projectAccessGrant().sharedProjectId();
         requirePreviewEnabled(sharedProjectId);
         String serviceAlias = servicePorts(sharedProjectId).get(port);
@@ -153,7 +154,7 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void closePreview(Long actingUserAccountId, String workspaceId, int port) {
-        workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId);
+        workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId).projectAccessGrant().requireCodeWrite();
         OpenPreview openPreview = previewRegistry.findWorkspacePreview(workspaceId, port)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No open preview on port " + port));
         close(openPreview, CLOSED_BY_USER, actingUserAccountId);
@@ -276,7 +277,7 @@ public class PreviewServiceImpl implements PreviewService {
     private void requirePreviewEnabled(Long sharedProjectId) {
         if (!projectPreviewSettingService.isPreviewEnabled(sharedProjectId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "App preview is turned off for this project. The project owner can turn it on.");
+                    "App preview is turned off for this project. Someone who manages previews can turn it on.");
         }
     }
 

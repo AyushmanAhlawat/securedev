@@ -87,6 +87,11 @@ public class ProjectMember {
         this.createdAt = Instant.now();
     }
 
+    /** Feature O3: whole project (null) or another folder; only while the member has no workspace here. */
+    public void changeSharedFolder(String sharedFolderPath) {
+        this.sharedFolderPath = sharedFolderPath;
+    }
+
     public boolean isOwner() {
         return projectMemberRole == ProjectMemberRole.OWNER;
     }

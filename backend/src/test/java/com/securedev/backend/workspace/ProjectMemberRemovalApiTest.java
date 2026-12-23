@@ -123,7 +123,7 @@ class ProjectMemberRemovalApiTest {
     @Test
     void removingAMemberDeletesOnlyThatMembersWorkspace() throws Exception {
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        UserAccount ownerUserAccount = registerUser("h-owner-" + uniqueSuffix);
+        UserAccount ownerUserAccount = registerOwner("h-owner-" + uniqueSuffix);
         UserAccount memberUserAccount = registerUser("h-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -181,6 +181,10 @@ class ProjectMemberRemovalApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

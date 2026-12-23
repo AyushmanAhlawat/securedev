@@ -1,5 +1,7 @@
 package com.securedev.backend.onboarding;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
 import com.securedev.backend.auth.AuthProperties;
@@ -19,7 +21,6 @@ import com.securedev.backend.githubapp.GithubInstallationRepository;
 import com.securedev.backend.onboarding.GithubConnectStore.PendingConnect;
 import com.securedev.backend.onboarding.OnboardingResponses.ConnectStatusResponse;
 import com.securedev.backend.onboarding.OnboardingResponses.InstallationChoiceResponse;
-import com.securedev.backend.user.CompanyRole;
 import com.securedev.backend.user.CurrentUserProvider;
 import com.securedev.backend.user.UserAccount;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,6 +85,7 @@ public class GithubConnectService {
     private final AuditService auditService;
     private final AuthProperties authProperties;
     private final Clock clock;
+    private final PermissionService permissionService;
 
     public GithubConnectService(GithubConnectStore githubConnectStore,
                                 GithubInstallationRepository githubInstallationRepository,
@@ -91,7 +93,9 @@ public class GithubConnectService {
                                 GithubAppProperties githubAppProperties, GithubInstallState githubInstallState,
                                 KeyedHasher keyedHasher, CurrentUserProvider currentUserProvider,
                                 CompanyContext companyContext, AuditService auditService,
-                                AuthProperties authProperties) {
+                                AuthProperties authProperties,
+                                PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.githubConnectStore = githubConnectStore;
         this.githubInstallationRepository = githubInstallationRepository;
         this.githubOAuthService = githubOAuthService;
@@ -140,7 +144,7 @@ public class GithubConnectService {
             if (pending.isEmpty()) {
                 return Optional.of(refused(user, "callback", ConnectResult.BAD_STATE, "bad state"));
             }
-            if (user.getCompanyRole() != CompanyRole.OWNER) {
+            if (!permissionService.has(user, Permission.GITHUB_MANAGE)) {
                 githubConnectStore.discard(userSessionId);
                 return Optional.of(refused(user, "callback", ConnectResult.NOT_PERMITTED, "not permitted"));
             }
@@ -320,13 +324,9 @@ public class GithubConnectService {
                 .isPresent();
     }
 
-    /** Until O3: github.manage = the company OWNER. */
+    /** Connecting GitHub needs github.manage. */
     private UserAccount requireOwner() {
-        UserAccount user = currentUserProvider.getCurrentUserAccount();
-        if (user.getCompanyRole() != CompanyRole.OWNER) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only your company's owner can connect GitHub");
-        }
-        return user;
+        return permissionService.requirePermission(Permission.GITHUB_MANAGE);
     }
 
     private Optional<UserAccount> currentUser() {

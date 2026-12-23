@@ -66,7 +66,7 @@ class OnboardingApiTest {
     void freshCompany() {
         suffix = UUID.randomUUID().toString().substring(0, 8);
         companyId = testTenants.newCompanyId();
-        owner = testTenants.user(companyId, ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE),
+        owner = testTenants.owner(companyId, ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE),
                 "ob-owner-" + suffix, "Owner " + suffix);
         jdbcTemplate.update("UPDATE user_accounts SET company_role = 'OWNER' WHERE user_account_id = ?",
                 owner.getUserAccountId());
@@ -84,7 +84,10 @@ class OnboardingApiTest {
         mockMvc.perform(get("/api/v1/me").session(ownerSession)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.displayName").value("Owner " + suffix))
                 .andExpect(jsonPath("$.company.companyId").value(companyId))
-                .andExpect(jsonPath("$.permissions[0]").value("github.manage"))
+                .andExpect(jsonPath("$.role").value("OWNER"))
+                .andExpect(jsonPath("$.roleName").value("Owner"))
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItems("github.manage", "projects.create",
+                        "members.invite")))
                 .andExpect(jsonPath("$.onboarding.githubConnected").value(false))
                 .andExpect(jsonPath("$.onboarding.projectCount").value(0))
                 .andExpect(jsonPath("$.onboarding.nextStep").value("CONNECT_GITHUB"));
@@ -133,8 +136,8 @@ class OnboardingApiTest {
     void membersNeverGetTheGithubStepsAndAreGatedToo() throws Exception {
         MockHttpSession memberSession = sessionOf(member);
         mockMvc.perform(get("/api/v1/me").session(memberSession)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("MEMBER"))
-                .andExpect(jsonPath("$.permissions.length()").value(0))
+                .andExpect(jsonPath("$.role").value("DEVELOPER"))
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.contains("project.code.write")))
                 .andExpect(jsonPath("$.onboarding.nextStep").value("CONNECT_GITHUB"));
         expectGated(memberSession);
         mockMvc.perform(post("/api/v1/onboarding/github/connect").session(memberSession))

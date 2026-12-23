@@ -92,7 +92,7 @@ class AntiLeakApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("al-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("al-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("al-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -133,7 +133,7 @@ class AntiLeakApiTest {
                 .andExpect(jsonPath("$.updatedAt").value(nullValue()));
         putSettings("{\"copyLineLimit\":200,\"watermarkEnabled\":false}")
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can change the anti-leak settings"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow changing the anti-leak settings"));
 
         signInAs(ownerUserAccount);
         putSettings("{\"copyLineLimit\":5,\"watermarkEnabled\":true}")
@@ -251,6 +251,10 @@ class AntiLeakApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

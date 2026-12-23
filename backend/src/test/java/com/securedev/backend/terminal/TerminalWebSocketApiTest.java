@@ -79,6 +79,13 @@ class TerminalWebSocketApiTest {
     @MockitoBean
     private CurrentUserProvider currentUserProvider;
 
+    /** Feature O3 (O3-G4): what the member may still do in their workspaces after a removal or a downgrade. */
+    @MockitoBean
+    private com.securedev.backend.workspace.WorkspaceService workspaceService;
+
+    @Autowired
+    private org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final List<WebSocket> openedWebSockets = new ArrayList<>();
     private String workspaceId;
@@ -89,7 +96,7 @@ class TerminalWebSocketApiTest {
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         workspaceId = "ws-wt" + java.util.UUID.randomUUID().toString().substring(0, 8);
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(USER_ACCOUNT_ID);
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, workspaceId))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, workspaceId))
                 .thenReturn(new RunningWorkspaceContainer(workspaceId, "container-1", SHARED_PROJECT_ID));
         when(workspaceContainerService.openWorkspaceShell(any(), anyInt(), anyInt(), any()))
                 .thenAnswer(invocation -> new FakeEchoShellSession(invocation.<WorkspaceShellOutputListener>getArgument(3)));
@@ -163,7 +170,7 @@ class TerminalWebSocketApiTest {
     @Test
     void inputSentBeforeTheShellIsReadyIsDeliveredOnceItIs() throws Exception {
         java.util.concurrent.atomic.AtomicReference<FakeEchoShellSession> slowShell = new java.util.concurrent.atomic.AtomicReference<>();
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, workspaceId)).thenAnswer(invocation -> {
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, workspaceId)).thenAnswer(invocation -> {
             Thread.sleep(400); // a container being created
             return new RunningWorkspaceContainer(workspaceId, "container-1", SHARED_PROJECT_ID);
         });
@@ -250,7 +257,7 @@ class TerminalWebSocketApiTest {
     @Test
     void accessLostAfterTheTicketClosesTheSocket() throws Exception {
         String ticket = issueTicket();
-        when(workspaceContainerService.ensureWorkspaceContainerRunning(USER_ACCOUNT_ID, workspaceId))
+        when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, workspaceId))
                 .thenThrow(new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND, "Workspace not found"));
 
@@ -258,6 +265,55 @@ class TerminalWebSocketApiTest {
 
         assertEquals(1008, terminalClient.awaitCloseCode());
         assertEquals("Workspace not found", terminalClient.closeReason);
+    }
+
+    @Test
+    void aRemovedMemberLosesTheOpenTerminalAtOnceAndAnUnusedTicketStopsWorking() throws Exception {
+        TerminalClient openTerminal = openShell();
+        String unusedTicket = issueTicket();
+        accessBecomes(com.securedev.backend.workspace.WorkspaceAccessState.Access.NONE, true);
+
+        assertEquals(1008, openTerminal.closeCode.get(1, TimeUnit.SECONDS), "closed within a second");
+        assertEquals("Your access was removed", openTerminal.closeReason);
+        assertEquals(401, handshakeStatus(unusedTicket, ALLOWED_ORIGIN), "the unused ticket was dropped");
+        org.mockito.Mockito.verify(workspaceContainerService)
+                .stopWorkspaceContainer(org.mockito.ArgumentMatchers.eq(workspaceId), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void aDowngradeToReadOnlyClosesTheTerminalButKeepsTheContainerForReading() throws Exception {
+        TerminalClient openTerminal = openShell();
+        accessBecomes(com.securedev.backend.workspace.WorkspaceAccessState.Access.READ_ONLY, false);
+
+        assertEquals(1008, openTerminal.closeCode.get(1, TimeUnit.SECONDS), "closed within a second");
+        assertEquals("Your role no longer allows changing code", openTerminal.closeReason);
+        org.mockito.Mockito.verify(workspaceContainerService, org.mockito.Mockito.never())
+                .stopWorkspaceContainer(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void aMemberWhoKeepsWriteAccessKeepsTheTerminal() throws Exception {
+        TerminalClient openTerminal = openShell();
+        accessBecomes(com.securedev.backend.workspace.WorkspaceAccessState.Access.WRITE, false);
+        openTerminal.webSocket.sendBinary(ByteBuffer.wrap("echo still-here\n".getBytes(StandardCharsets.UTF_8)), true).get();
+        assertTrue(openTerminal.awaitOutputContaining("still-here"));
+        assertFalse(openTerminal.closeCode.isDone());
+    }
+
+    /** A terminal whose shell is already running (its echo came back). */
+    private TerminalClient openShell() throws Exception {
+        TerminalClient terminalClient = connect(issueTicket(), ALLOWED_ORIGIN);
+        terminalClient.webSocket.sendBinary(ByteBuffer.wrap("echo ready\n".getBytes(StandardCharsets.UTF_8)), true).get();
+        assertTrue(terminalClient.awaitOutputContaining("ready"));
+        return terminalClient;
+    }
+
+    /** What the member service publishes after a removal or role change (outside a transaction: runs at once). */
+    private void accessBecomes(com.securedev.backend.workspace.WorkspaceAccessState.Access access, boolean removed) {
+        when(workspaceService.listWorkspaceAccessOfUser(USER_ACCOUNT_ID)).thenReturn(List.of(
+                new com.securedev.backend.workspace.WorkspaceAccessState(workspaceId, SHARED_PROJECT_ID, access)));
+        applicationEventPublisher.publishEvent(
+                new com.securedev.backend.member.MemberAccessChangedEvent(companyId, USER_ACCOUNT_ID, removed));
     }
 
     private List<String> awaitAuditTargets(String auditEventType) throws InterruptedException {

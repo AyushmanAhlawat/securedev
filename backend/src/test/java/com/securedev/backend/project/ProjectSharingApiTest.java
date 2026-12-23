@@ -73,7 +73,7 @@ class ProjectSharingApiTest {
     void createTestUsers() {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
-        ownerUserAccountId = testTenants.user(companyId, 9001L, "test-owner", "Test Owner").getUserAccountId();
+        ownerUserAccountId = testTenants.owner(companyId, 9001L, "test-owner", "Test Owner").getUserAccountId();
         internUserAccountId = testTenants.user(companyId, 9002L, "test-intern", null).getUserAccountId();
         strangerUserAccountId = testTenants.user(companyId, 9003L, "test-stranger", null).getUserAccountId();
 

@@ -119,6 +119,12 @@ public class WorkspaceContainerServiceImpl implements WorkspaceContainerService 
     }
 
     @Override
+    public RunningWorkspaceContainer ensureTerminalContainerRunning(Long actingUserAccountId, String workspaceId) {
+        workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId).projectAccessGrant().requireCodeWrite();
+        return ensureWorkspaceContainerRunning(actingUserAccountId, workspaceId);
+    }
+
+    @Override
     public RunningWorkspaceContainer ensureWorkspaceContainerRunning(Long actingUserAccountId, String workspaceId) {
         WorkspaceAccessContext workspaceAccessContext =
                 workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId);

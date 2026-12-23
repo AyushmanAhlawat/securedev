@@ -76,6 +76,9 @@ public class SecurityConfig {
                                 "/api/v1/projects/**",
                                 "/api/v1/me", "/api/v1/me/**",
                                 "/api/v1/onboarding/**",
+                                "/api/v1/invites", "/api/v1/invites/**",
+                                "/api/v1/members", "/api/v1/members/**",
+                                "/api/v1/roles", "/api/v1/roles/**",
                                 "/error"
                         ).permitAll()
                         .anyRequest().denyAll()

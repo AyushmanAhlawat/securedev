@@ -83,7 +83,7 @@ class GithubWebhookProcessingServiceImplTest {
     void createOwnerAndStubToken() {
         companyId = testTenants.newCompanyId();
         uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = testTenants.user(companyId, 
+        ownerUserAccount = testTenants.owner(companyId, 
                 NEXT_GITHUB_USER_ID.incrementAndGet(), "g-owner-" + uniqueSuffix, null);
         installationId = newInstallationId();
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(anyLong(), anyString()))
@@ -263,7 +263,7 @@ class GithubWebhookProcessingServiceImplTest {
     void theInstallationNamesItsCompanyAndOtherCompaniesProjectsAreNeverTouched() {
         SharedProject ownProject = createProject("own-" + uniqueSuffix, installationId);
         Long otherCompanyId = testTenants.newCompanyId();
-        UserAccount otherOwner = testTenants.user(otherCompanyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
+        UserAccount otherOwner = testTenants.owner(otherCompanyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
                 "g-other-" + uniqueSuffix, null);
         SharedProject foreignProject = new SharedProject(REPO_OWNER, "foreign-" + uniqueSuffix, "main", otherOwner);
         foreignProject.setGithubAppInstallationId(installationId); // same id, but the installation is not theirs

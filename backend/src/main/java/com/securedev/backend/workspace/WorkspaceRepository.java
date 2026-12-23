@@ -55,4 +55,11 @@ public interface WorkspaceRepository extends TenantRepository<Workspace, String>
     Optional<Workspace> findWorkspaceOfUserInProject(@Param("companyId") Long companyId,
                                                      @Param("sharedProjectId") Long sharedProjectId,
                                                      @Param("userAccountId") Long userAccountId);
+
+    /** Feature O3: every workspace of one member (any status). */
+    @Query("""
+            SELECT w FROM Workspace w JOIN FETCH w.sharedProject
+            WHERE w.companyId = :companyId AND w.workspaceUserAccount.userAccountId = :userAccountId
+            """)
+    List<Workspace> findAllOfUser(@Param("companyId") Long companyId, @Param("userAccountId") Long userAccountId);
 }

@@ -137,7 +137,7 @@ class WorkspacePreviewApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("pv-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("pv-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("pv-member-" + uniqueSuffix);
         otherMemberUserAccount = registerUser("pv-other-" + uniqueSuffix);
         strangerUserAccount = registerUser("pv-stranger-" + uniqueSuffix);
@@ -481,6 +481,10 @@ class WorkspacePreviewApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

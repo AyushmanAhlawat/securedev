@@ -54,7 +54,7 @@ public class TerminalSessionTicketServiceImpl implements TerminalSessionTicketSe
     @Override
     public TerminalSessionTicketResponse issueTerminalSessionTicket(Long actingUserAccountId, String workspaceId) {
         RunningWorkspaceContainer runningWorkspaceContainer =
-                workspaceContainerService.ensureWorkspaceContainerRunning(actingUserAccountId, workspaceId);
+                workspaceContainerService.ensureTerminalContainerRunning(actingUserAccountId, workspaceId);
         removeExpiredTickets();
         if (outstandingTicketsByHash.size() >= MAX_OUTSTANDING_TICKETS) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many terminal requests. Please try again.");
@@ -94,6 +94,15 @@ public class TerminalSessionTicketServiceImpl implements TerminalSessionTicketSe
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is not available", impossible);
         }
+    }
+
+    @Override
+    public int discardTicketsOfUser(Long companyId, Long userAccountId) {
+        int before = outstandingTicketsByHash.size();
+        outstandingTicketsByHash.values().removeIf(outstandingTicket ->
+                outstandingTicket.terminalTicketGrant().companyId().equals(companyId)
+                        && outstandingTicket.terminalTicketGrant().userAccountId().equals(userAccountId));
+        return before - outstandingTicketsByHash.size();
     }
 
     private record OutstandingTicket(TerminalTicketGrant terminalTicketGrant, Instant expiresAt) {
