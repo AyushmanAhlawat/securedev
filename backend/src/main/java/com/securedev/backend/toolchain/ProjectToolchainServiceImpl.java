@@ -208,35 +208,40 @@ public class ProjectToolchainServiceImpl implements ProjectToolchainService {
     private Optional<ToolchainInstall> findReadyInstall(ProjectToolchain confirmedToolchain) {
         return toolchainInstallService
                 .findToolchainInstall(confirmedToolchain.getToolName(), confirmedToolchain.getExactVersion())
-                .filter(toolchainInstall -> toolchainInstall.getState() == ToolchainInstallState.READY)
-                .filter(toolchainInstall -> Files.isDirectory(toolchainStoreLocator.installDirectoryOf(
-                        toolchainInstall.getToolName(), toolchainInstall.getToolVersion()), LinkOption.NOFOLLOW_LINKS));
+                .filter(this::isReadyOnDisk);
     }
 
+    private boolean isReadyOnDisk(ToolchainInstall toolchainInstall) {
+        return toolchainInstall.getState() == ToolchainInstallState.READY
+                && Files.isDirectory(toolchainStoreLocator.installDirectoryOf(toolchainInstall.getToolName(),
+                toolchainInstall.getToolVersion()), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /**
+     * I-B1: each confirmed tool's install is looked up ONCE; its shown state and toolchainReady come from that same
+     * lookup (an install finishing meanwhile can no longer give "ready" next to a tool still shown INSTALLING).
+     */
     private ProjectToolchainsResponse toProjectToolchainsResponse(Long sharedProjectId) {
         List<ProjectToolchain> confirmedToolchains = confirmedToolchainsOf(sharedProjectId);
-        List<ConfirmedToolchainResponse> confirmedResponses = confirmedToolchains.stream()
-                .map(confirmedToolchain -> new ConfirmedToolchainResponse(confirmedToolchain.getToolName(),
-                        confirmedToolchain.getRequestedVersion(), confirmedToolchain.getExactVersion(),
-                        installStateOf(confirmedToolchain), confirmedToolchain.getConfirmedByUserAccountId(),
-                        confirmedToolchain.getConfirmedAt()))
-                .toList();
+        List<ConfirmedToolchainResponse> confirmedResponses = new java.util.ArrayList<>();
+        boolean toolchainReady = true;
+        for (ProjectToolchain confirmedToolchain : confirmedToolchains) {
+            Optional<ToolchainInstall> install = toolchainInstallService.findToolchainInstall(
+                    confirmedToolchain.getToolName(), confirmedToolchain.getExactVersion());
+            toolchainReady &= install.filter(this::isReadyOnDisk).isPresent();
+            confirmedResponses.add(new ConfirmedToolchainResponse(confirmedToolchain.getToolName(),
+                    confirmedToolchain.getRequestedVersion(), confirmedToolchain.getExactVersion(),
+                    install.map(toolchainInstall -> toolchainInstall.getState().name()).orElse(NOT_INSTALLED),
+                    confirmedToolchain.getConfirmedByUserAccountId(), confirmedToolchain.getConfirmedAt()));
+        }
         List<ProposedToolchainResponse> proposedResponses = projectToolchainRepository
                 .findAllByCompanyIdAndSharedProjectIdAndStateOrderByToolName(companyContext.requireCompanyId(), sharedProjectId, ProjectToolchainState.PROPOSED)
                 .stream()
                 .map(proposedToolchain -> new ProposedToolchainResponse(proposedToolchain.getToolName(),
                         proposedToolchain.getRequestedVersion()))
                 .toList();
-        boolean toolchainReady = confirmedToolchains.stream().allMatch(toolchain -> findReadyInstall(toolchain).isPresent());
         return new ProjectToolchainsResponse(sharedProjectId, confirmedResponses, proposedResponses,
                 isTauriImageEnabled(sharedProjectId), toolchainReady, new TreeMap<>(toolchainProperties.approvedVersions()));
-    }
-
-    private String installStateOf(ProjectToolchain confirmedToolchain) {
-        return toolchainInstallService
-                .findToolchainInstall(confirmedToolchain.getToolName(), confirmedToolchain.getExactVersion())
-                .map(toolchainInstall -> toolchainInstall.getState().name())
-                .orElse(NOT_INSTALLED);
     }
 
     private List<ProjectToolchain> confirmedToolchainsOf(Long sharedProjectId) {

@@ -60,6 +60,8 @@ final class FileHelperContainerFixture implements AutoCloseable {
     final WorkspaceWorkTreeGuardImpl workTreeGuard;
     final WorkspaceFileContentServiceImpl contentService;
     final WorkspaceFileCreationServiceImpl creationService;
+    final WorkspaceFileRenameDeleteServiceImpl renameDeleteService;
+    final DockerWorkspaceFileHelper fileHelper;
     final WorkspaceFileServiceImpl listService;
 
     static String imageName() {
@@ -130,7 +132,7 @@ final class FileHelperContainerFixture implements AutoCloseable {
             runtime.startContainer(containerId);
             return new RunningWorkspaceContainer(workspaceId, containerId, 1L);
         });
-        DockerWorkspaceFileHelper fileHelper = new DockerWorkspaceFileHelper(workspaceContainerService, runtime,
+        fileHelper = new DockerWorkspaceFileHelper(workspaceContainerService, runtime,
                 workTreeGuard, mock(TerminalSessionRegistry.class));
 
         WorkspaceService workspaceService = mock(WorkspaceService.class);
@@ -148,6 +150,8 @@ final class FileHelperContainerFixture implements AutoCloseable {
         creationService = new WorkspaceFileCreationServiceImpl(resolver, auditService, new WorkspaceGitLocksImpl(),
                 noWriteLimit, fileHelper);
         listService = new WorkspaceFileServiceImpl(resolver, fileHelper);
+        renameDeleteService = new WorkspaceFileRenameDeleteServiceImpl(resolver, auditService, new WorkspaceGitLocksImpl(),
+                noWriteLimit, fileHelper);
     }
 
     /** bash in the container as dev (1000), from /workspace: stands for the member's terminal. */

@@ -13,6 +13,10 @@ public enum AuditEventType {
     WORKSPACE_FILE_CREATED,
     /** Feature C2: a new folder was created (also each missing parent). Target: its workspace-relative path. */
     WORKSPACE_FOLDER_CREATED,
+    /** C2 Part 3: a file or folder moved. Target: "<from> -> <to>" (paths through AuditedPaths, never content). */
+    WORKSPACE_FILE_RENAMED,
+    /** C2 Part 3: a file or folder deleted. Target: "<path>, file|folder|recursive, N entries". */
+    WORKSPACE_FILE_DELETED,
     ACCESS_DENIED,
     /** A repo was cloned into a new workspace with a GitHub App token. */
     REPOSITORY_CLONED,

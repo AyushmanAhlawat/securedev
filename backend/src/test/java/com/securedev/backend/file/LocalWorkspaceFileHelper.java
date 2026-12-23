@@ -131,6 +131,79 @@ public class LocalWorkspaceFileHelper implements WorkspaceFileHelper {
         return List.copyOf(createdFolders);
     }
 
+    @Override
+    public boolean renamePath(WorkspaceAccessContext workspaceAccessContext, String fromRelativePath,
+                              String toRelativePath) {
+        Path root = workspaceAccessContext.workspaceDirectoryPath();
+        Path from = existingFolderWithoutLinks(root, fromRelativePath).resolve(nameOf(fromRelativePath));
+        Path toFolder = existingFolderWithoutLinks(root, toRelativePath, WorkspaceFileHelperException.Outcome.PARENT_NOT_FOLDER);
+        BasicFileAttributes attributes = requireEntry(from);
+        Path to = toFolder.resolve(nameOf(toRelativePath));
+        if (attributesOf(to) != null) {
+            throw outcome(WorkspaceFileHelperException.Outcome.EXISTS);
+        }
+        try {
+            Files.move(from, to, LinkOption.NOFOLLOW_LINKS);
+            return attributes.isDirectory();
+        } catch (FileAlreadyExistsException alreadyThere) {
+            throw outcome(WorkspaceFileHelperException.Outcome.EXISTS);
+        } catch (NoSuchFileException gone) {
+            throw outcome(WorkspaceFileHelperException.Outcome.NOT_FOUND);
+        } catch (IOException moveFailure) {
+            throw outcome(WorkspaceFileHelperException.Outcome.FAILED);
+        }
+    }
+
+    @Override
+    public PathDeleted deletePath(WorkspaceAccessContext workspaceAccessContext, String relativePath, boolean recursive,
+                                  int maxEntries) {
+        Path target = existingFolderWithoutLinks(workspaceAccessContext.workspaceDirectoryPath(), relativePath)
+                .resolve(nameOf(relativePath));
+        BasicFileAttributes attributes = requireEntry(target);
+        try {
+            if (!attributes.isDirectory()) {
+                Files.delete(target);
+                return new PathDeleted(false, 1);
+            }
+            if (!recursive) {
+                Files.delete(target);
+                return new PathDeleted(true, 1);
+            }
+            List<Path> entries;
+            try (Stream<Path> walk = Files.walk(target)) { // never follows links
+                entries = walk.limit(maxEntries + 2L).toList();
+            }
+            if (entries.size() - 1 > maxEntries) {
+                throw outcome(WorkspaceFileHelperException.Outcome.TOO_MANY_ENTRIES);
+            }
+            for (Path entry : entries.reversed()) {
+                Files.delete(entry);
+            }
+            return new PathDeleted(true, entries.size());
+        } catch (java.nio.file.DirectoryNotEmptyException notEmpty) {
+            throw outcome(WorkspaceFileHelperException.Outcome.NOT_EMPTY);
+        } catch (NoSuchFileException gone) {
+            throw outcome(WorkspaceFileHelperException.Outcome.NOT_FOUND);
+        } catch (IOException deleteFailure) {
+            throw outcome(WorkspaceFileHelperException.Outcome.FAILED);
+        }
+    }
+
+    /** The entry itself: a file or a real folder (a link is refused, like the helper's fstatat check). */
+    private static BasicFileAttributes requireEntry(Path entry) {
+        BasicFileAttributes attributes = attributesOf(entry);
+        if (attributes == null) {
+            throw outcome(WorkspaceFileHelperException.Outcome.NOT_FOUND);
+        }
+        if (attributes.isSymbolicLink()) {
+            throw outcome(WorkspaceFileHelperException.Outcome.LINK_IN_PATH);
+        }
+        if (!attributes.isDirectory() && !attributes.isRegularFile()) {
+            throw outcome(WorkspaceFileHelperException.Outcome.NOT_A_FILE);
+        }
+        return attributes;
+    }
+
     /** Reads follow links that stay inside the workspace (like openat2 RESOLVE_BENEATH). */
     private static Path realPathInside(Path root, String relativePath) {
         try {
@@ -146,13 +219,21 @@ public class LocalWorkspaceFileHelper implements WorkspaceFileHelper {
 
     /** Writes: every folder must exist and be a real folder (like RESOLVE_NO_SYMLINKS). */
     private static Path existingFolderWithoutLinks(Path root, String relativePath) {
+        return existingFolderWithoutLinks(root, relativePath, WorkspaceFileHelperException.Outcome.NOT_FOUND);
+    }
+
+    private static Path existingFolderWithoutLinks(Path root, String relativePath,
+                                                   WorkspaceFileHelperException.Outcome notAFolder) {
         String[] names = relativePath.split("/");
         Path folder = root;
         for (int index = 0; index < names.length - 1; index++) {
             folder = folder.resolve(names[index]);
             BasicFileAttributes attributes = attributesOf(folder);
-            if (attributes == null || (!attributes.isDirectory() && !attributes.isSymbolicLink())) {
+            if (attributes == null) {
                 throw outcome(WorkspaceFileHelperException.Outcome.NOT_FOUND);
+            }
+            if (!attributes.isDirectory() && !attributes.isSymbolicLink()) {
+                throw outcome(notAFolder);
             }
             if (attributes.isSymbolicLink()) {
                 throw outcome(WorkspaceFileHelperException.Outcome.LINK_IN_PATH);

@@ -82,7 +82,17 @@ No history, logs or test output here. Keep under ~150 lines.
     `WORKSPACE_SETUP_RERUN_REQUESTED`); service failure reasons stored (`workspace_service_failures`);
     per-user write limit 20/s, burst 100 (save + create).
   - Security fix (C2-B1/B2/B3 host check-then-write race, G3 host git, B4, G4) built: file helper in the image,
-    pause around host git. Checkpoint 3 approved; Part 3 rename/delete paused for Feature O.
+    pause around host git. Checkpoint 3 approved.
+  - Part 3 on `feature/files-rename-delete`: fixes first — file operations are workspace activity (at most every
+    30 s), setup and preview-probe execs wait for a git pause (`runWhenNotPaused`; a pause that slips in is retried,
+    bounded) and are never FAILED by one. Then `POST …/files/rename?from=&to=` and `DELETE …/files?path=&recursive=`
+    on helper v3 (`rename`: renameat2 NOREPLACE, no link anywhere; `delete`: directory handles, links removed never
+    followed, max 100,000 entries, nothing removed above it); never the workspace folder, a member's shared folder
+    itself or root build files for members; `project.code.write`; write limit; audits WORKSPACE_FILE_RENAMED /
+    WORKSPACE_FILE_DELETED via AuditedPaths; race probes for both. Checkpoint pending; browser checks in
+    `docs/manual-checks.md`.
+  - I-B1 (found by the gate): the toolchains answer could say `toolchainReady: true` next to a tool still shown
+    INSTALLING (state and readiness read separately); now one install lookup per tool gives both.
 - **O1** Flyway, companies, tenant scoping, company folders, Docker labels — done and live (`5102224`; O1-B1..B3 fixed).
 - **Frontend Part 3** React 19 + Vite + Tailwind v4 import, API module, auth pages on the O2 contract — done (`d0bfe15`).
 - **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
@@ -143,9 +153,7 @@ No history, logs or test output here. Keep under ~150 lines.
 - Per-user limits across workspaces (containers, setups, previews).
 - Verify the helper on the real x86_64 VPS (openat2 needs Linux 5.6+) before go-live; amd64 emulation on the Mac lacks
   openat2 (there every file operation answers 503, by design).
-- C2 leftovers: setup/preview/terminal execs started during a git pause fail (terminal open waits; setup/preview
-  execs do not); file operations do not count as container activity (idle stop then restart on the next operation);
-  the backend needs Docker at start-up (helper image check); reads are capped at 5 MB.
+- C2 leftovers: the backend needs Docker at start-up (helper image check); reads are capped at 5 MB.
 - O3-G1: changing a project member's folder in place while they have a workspace (today 409: remove and add again,
   which deletes their workspace); needs sparse-checkout change that protects uncommitted work.
 - O3-G2: hand a project over to another owner (a member who connected a project cannot be removed until then).

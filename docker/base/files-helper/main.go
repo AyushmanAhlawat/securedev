@@ -13,6 +13,8 @@
 //	securedev-files save <path> <sha256-hex | -> <bytes>
 //	securedev-files create-file <path> <existing-parents> <bytes>
 //	securedev-files create-folder <path> <existing-parents>
+//	securedev-files rename <from> <to>                          never replaces <to>; the parent of <to> must exist
+//	securedev-files delete <path> <0|1 recursive> <max-entries>  a file, an empty folder, or (1) a folder and all in it
 //
 // <existing-parents>: how many leading folders must already exist (the ones the user may not create).
 // Output on stdout, each field ended by a NUL byte, only on success. Exit codes: see the constants below.
@@ -50,6 +52,7 @@ const (
 	exitNotAFile              = 13
 	exitLinkInPath            = 14
 	exitTooLarge              = 15
+	exitNotEmpty              = 16
 	exitParentNotFolder       = 17
 	exitNotAFolder            = 18
 	exitOutside               = 19
@@ -58,6 +61,8 @@ const (
 	// The kernel lacks openat2/renameat2 (Linux < 5.6, or an emulator such as amd64 on an arm64 Mac): never
 	// fall back to path-based calls.
 	exitUnsupported = 22
+	// A recursive delete would remove more entries than allowed: nothing was removed.
+	exitTooManyEntries = 23
 )
 
 // openat2 resolve flags (linux/openat2.h).
@@ -75,6 +80,7 @@ const (
 	oPath             = 0x200000 // O_PATH (same value on amd64 and arm64; not named by syscall on amd64)
 	renameNoReplace   = 0x1      // RENAME_NOREPLACE
 	atSymlinkNoFollow = 0x100
+	atRemoveDir       = 0x200
 	direntTypeDir     = 4
 	direntTypeUnknown = 0
 )
@@ -121,6 +127,10 @@ func run(arguments []string) (exitCode int) {
 		output = createFile(openWorkspace(), path, existingParents, content)
 	case arguments[0] == "create-folder" && len(arguments) == 3:
 		output = createFolder(openWorkspace(), requirePath(arguments[1], false), requireCount(arguments[2]))
+	case arguments[0] == "rename" && len(arguments) == 3:
+		output = rename(openWorkspace(), requirePath(arguments[1], false), requirePath(arguments[2], false))
+	case arguments[0] == "delete" && len(arguments) == 4 && (arguments[2] == "0" || arguments[2] == "1"):
+		output = remove(openWorkspace(), requirePath(arguments[1], false), arguments[2] == "1", requireCount(arguments[3]))
 	default:
 		return exitUsage
 	}
@@ -313,7 +323,183 @@ func openOrCreateFolders(root int, folderPath string, existingParents int) (int,
 	return current, created
 }
 
+// rename moves a file or folder (with everything in it) to a new name. Both parent folders are opened without any
+// link; the entry itself must not be a link; renameat2 RENAME_NOREPLACE never replaces what is already there.
+// Output: "f" or "d".
+func rename(root int, fromPath string, toPath string) []byte {
+	fromFolderPath, fromName := splitPath(fromPath)
+	toFolderPath, toName := splitPath(toPath)
+	fromFolder := openFolderForWrite(root, fromFolderPath, writeLookupFailures)
+	defer closeUnlessRoot(fromFolder, root)
+	toFolder := openFolderForWrite(root, toFolderPath, createFailures)
+	defer closeUnlessRoot(toFolder, root)
+	kind := entryKindOf(fromFolder, fromName)
+	if err := renameat2(fromFolder, fromName, toFolder, toName, renameNoReplace); err != nil {
+		requireOpened(err, renameFailures)
+	}
+	_ = syscall.Fsync(fromFolder)
+	_ = syscall.Fsync(toFolder)
+	return field(nil, kind)
+}
+
+// remove deletes a file, an empty folder, or (recursive) a folder with everything in it. A recursive delete first
+// counts the entries through directory handles (more than maxEntries: nothing is removed), then removes them deepest
+// first. It never follows a link: a link inside the folder is removed itself. Output: "f" or "d", then how many
+// entries were removed (the folder itself included).
+func remove(root int, path string, recursive bool, maxEntries int) []byte {
+	folderPath, name := splitPath(path)
+	folder := openFolderForWrite(root, folderPath, writeLookupFailures)
+	defer closeUnlessRoot(folder, root)
+	kind := entryKindOf(folder, name)
+	if kind == "f" {
+		requireOpened(unlinkat(folder, name, 0), deleteFailures)
+		return field(field(nil, kind), "1")
+	}
+	removed := 1
+	if recursive {
+		target, err := openat2(folder, name, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0, writeResolve)
+		requireOpened(err, writeLookupFailures)
+		counted := 0
+		countEntries(target, maxEntries, &counted)
+		removeContents(target)
+		syscall.Close(target)
+		removed += counted
+	}
+	requireOpened(unlinkat(folder, name, atRemoveDir), deleteFailures)
+	_ = syscall.Fsync(folder)
+	return field(field(nil, kind), strconv.Itoa(removed))
+}
+
+// countEntries counts what is inside folder (not following links); more than maxEntries ends the run.
+func countEntries(folder int, maxEntries int, counted *int) {
+	for _, entry := range entriesOf(folder) {
+		*counted++
+		if *counted > maxEntries {
+			panic(failure(exitTooManyEntries))
+		}
+		if entry.folder {
+			child, err := openat2(folder, entry.name, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0, writeResolve)
+			if err != nil {
+				continue // gone or swapped meanwhile: removeContents deals with it
+			}
+			countEntries(child, maxEntries, counted)
+			syscall.Close(child)
+		}
+	}
+}
+
+// removeContents empties folder, deepest first, through directory handles only. An entry swapped for a link or a
+// file meanwhile is removed itself (never followed); one that is already gone is skipped.
+func removeContents(folder int) {
+	for _, entry := range entriesOf(folder) {
+		if !entry.folder {
+			// A file or a link: removed itself. One that became a folder meanwhile is emptied below.
+			err := unlinkat(folder, entry.name, 0)
+			if err != syscall.EISDIR {
+				if err != syscall.ENOENT {
+					requireOpened(err, deleteFailures)
+				}
+				continue
+			}
+		}
+		child, err := openat2(folder, entry.name, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0, writeResolve)
+		if err == syscall.ELOOP || err == syscall.ENOTDIR {
+			if unlinkErr := unlinkat(folder, entry.name, 0); unlinkErr != syscall.ENOENT {
+				requireOpened(unlinkErr, deleteFailures)
+			}
+			continue
+		}
+		if err == syscall.ENOENT {
+			continue
+		}
+		requireOpened(err, deleteFailures)
+		removeContents(child)
+		syscall.Close(child)
+		if unlinkErr := unlinkat(folder, entry.name, atRemoveDir); unlinkErr != syscall.ENOENT {
+			requireOpened(unlinkErr, deleteFailures)
+		}
+	}
+}
+
 // ---------- building blocks ----------
+
+type folderEntry struct {
+	name   string
+	folder bool
+}
+
+// entriesOf reads a folder's whole listing first (so removing entries meanwhile never skips any).
+func entriesOf(folder int) []folderEntry {
+	if _, err := syscall.Seek(folder, 0, 0); err != nil {
+		panic(failure(exitFailed))
+	}
+	var entries []folderEntry
+	buffer := make([]byte, 64*1024)
+	for {
+		count, err := syscall.ReadDirent(folder, buffer)
+		if err != nil {
+			panic(failure(exitFailed))
+		}
+		if count == 0 {
+			return entries
+		}
+		for offset := 0; offset < count; {
+			recordLength := int(binary.LittleEndian.Uint16(buffer[offset+16 : offset+18]))
+			entryType := buffer[offset+18]
+			name := cString(buffer[offset+19 : offset+recordLength])
+			offset += recordLength
+			if name != "." && name != ".." {
+				entries = append(entries, folderEntry{name: name, folder: isFolder(folder, name, entryType)})
+			}
+		}
+	}
+}
+
+// openFolderForWrite opens an existing folder without going through any link ("." = the workspace folder itself).
+func openFolderForWrite(root int, folderPath string, failures map[syscall.Errno]int) int {
+	if folderPath == "." {
+		return root
+	}
+	folder, err := openat2(root, folderPath, syscall.O_RDONLY|syscall.O_DIRECTORY, 0, writeResolve)
+	requireOpened(err, failures)
+	return folder
+}
+
+// entryKindOf: "f" for a file, "d" for a real folder; a link (or a missing entry) ends the run.
+func entryKindOf(folder int, name string) string {
+	nameBytes, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		panic(failure(exitUsage))
+	}
+	var status syscall.Stat_t
+	_, _, errno := syscall.Syscall6(sysFstatat, uintptr(folder), uintptr(unsafe.Pointer(nameBytes)),
+		uintptr(unsafe.Pointer(&status)), atSymlinkNoFollow, 0, 0)
+	if errno != 0 {
+		requireOpened(errno, writeLookupFailures)
+	}
+	switch status.Mode & syscall.S_IFMT {
+	case syscall.S_IFLNK:
+		panic(failure(exitLinkInPath))
+	case syscall.S_IFDIR:
+		return "d"
+	case syscall.S_IFREG:
+		return "f"
+	default:
+		panic(failure(exitNotAFile))
+	}
+}
+
+func unlinkat(folder int, name string, flags int) error {
+	nameBytes, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return syscall.EINVAL
+	}
+	_, _, errno := syscall.Syscall(syscall.SYS_UNLINKAT, uintptr(folder), uintptr(unsafe.Pointer(nameBytes)), uintptr(flags))
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
 
 func openWorkspace() int {
 	root, err := syscall.Open(workspaceRoot, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
@@ -444,6 +630,11 @@ var (
 	createFailures = map[syscall.Errno]int{syscall.ENOENT: exitNotFound, syscall.ENOTDIR: exitParentNotFolder,
 		syscall.ELOOP: exitLinkInPath, syscall.EXDEV: exitOutside, syscall.EEXIST: exitExists,
 		syscall.ENAMETOOLONG: exitUsage}
+	renameFailures = map[syscall.Errno]int{syscall.ENOENT: exitNotFound, syscall.ENOTDIR: exitParentNotFolder,
+		syscall.ELOOP: exitLinkInPath, syscall.EXDEV: exitOutside, syscall.EEXIST: exitExists,
+		syscall.ENOTEMPTY: exitExists, syscall.EINVAL: exitUsage, syscall.ENAMETOOLONG: exitUsage}
+	deleteFailures = map[syscall.Errno]int{syscall.ENOENT: exitNotFound, syscall.ENOTDIR: exitNotFound,
+		syscall.ELOOP: exitLinkInPath, syscall.ENOTEMPTY: exitNotEmpty, syscall.EEXIST: exitNotEmpty}
 )
 
 func requireOpened(err error, failures map[syscall.Errno]int) {

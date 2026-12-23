@@ -13,7 +13,7 @@
 ARG MONGOSH_VERSION=2.14.4
 # Feature C2: the file helper's version, built into the binary AND set as the image label securedev.files-helper.
 # The backend refuses to start when the image's label is older than it expects: raise both together.
-ARG FILES_HELPER_VERSION=2
+ARG FILES_HELPER_VERSION=3
 
 FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS mise-download
 

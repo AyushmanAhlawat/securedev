@@ -5,6 +5,7 @@ import com.securedev.backend.runtime.WorkspaceContainerRuntime;
 import com.securedev.backend.runtime.WorkspaceContainerRuntimeException;
 import com.securedev.backend.terminal.RunningWorkspaceContainer;
 import com.securedev.backend.terminal.WorkspaceContainerService;
+import com.securedev.backend.terminal.WorkspaceWorkTreeGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,9 +26,12 @@ public class PreviewPortProbeImpl implements PreviewPortProbe {
 
     private final WorkspaceContainerService workspaceContainerService;
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
+    private final WorkspaceWorkTreeGuard workspaceWorkTreeGuard;
 
     public PreviewPortProbeImpl(WorkspaceContainerService workspaceContainerService,
-                                WorkspaceContainerRuntime workspaceContainerRuntime) {
+                                WorkspaceContainerRuntime workspaceContainerRuntime,
+                                WorkspaceWorkTreeGuard workspaceWorkTreeGuard) {
+        this.workspaceWorkTreeGuard = workspaceWorkTreeGuard;
         this.workspaceContainerService = workspaceContainerService;
         this.workspaceContainerRuntime = workspaceContainerRuntime;
     }
@@ -41,9 +45,10 @@ public class PreviewPortProbeImpl implements PreviewPortProbe {
         }
         try {
             // A missing tcp6 table (IPv6 off) only changes the exit code; the tcp table is still read.
-            ContainerCommandResult result = workspaceContainerRuntime.runCommandInContainer(
-                    runningWorkspaceContainer.get().containerId(), "1000:1000", "/", READ_SOCKET_TABLES,
-                    PROBE_TIMEOUT, MAX_OUTPUT_BYTES);
+            // C2 fix: never started during a git pause (it waits for the pause to end).
+            ContainerCommandResult result = workspaceWorkTreeGuard.runWhenNotPaused(workspaceId, () ->
+                    workspaceContainerRuntime.runCommandInContainer(runningWorkspaceContainer.get().containerId(),
+                            "1000:1000", "/", READ_SOCKET_TABLES, PROBE_TIMEOUT, MAX_OUTPUT_BYTES));
             if (result.timedOut()) {
                 return Optional.empty();
             }

@@ -113,6 +113,7 @@ public interface WorkspaceContainerRuntime {
      * @param command         argv, e.g. ["bash", "-lc", "npm install"] (never through a host shell)
      * @param maxOutputBytes  stdout + stderr kept (the rest is dropped and outputTruncated is set)
      * @throws WorkspaceContainerRuntimeException the container is gone or stopped, or Docker failed
+     * @throws WorkspaceContainerPausedException  the container is paused (it was not started)
      */
     ContainerCommandResult runCommandInContainer(String containerId, String containerUser, String workingDirectory,
                                                  List<String> command, java.time.Duration timeout, int maxOutputBytes);

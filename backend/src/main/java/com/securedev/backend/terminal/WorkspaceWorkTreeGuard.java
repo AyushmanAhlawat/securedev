@@ -1,5 +1,7 @@
 package com.securedev.backend.terminal;
 
+import com.securedev.backend.runtime.WorkspaceContainerPausedException;
+
 import java.util.Collection;
 import java.util.function.Supplier;
 
@@ -24,4 +26,25 @@ public interface WorkspaceWorkTreeGuard {
 
     /** Container start and file-helper runs: never while the container is paused for git. */
     <T> T withWorkTreeLock(String workspaceId, Supplier<T> work);
+
+    /** How often a command is started again when a git pause began just before it. */
+    int MAX_PAUSED_STARTS = 20;
+
+    /**
+     * C2 fix, for commands that run long (setup) or often (preview probe): waits until a git pause in progress ends,
+     * then starts the command OUTSIDE the lock (a long command never holds up git; one already running is only
+     * frozen during a pause). If a pause began in between, Docker refuses the start and it is tried again.
+     */
+    default <T> T runWhenNotPaused(String workspaceId, Supplier<T> command) {
+        for (int start = 1; ; start++) {
+            withWorkTreeLock(workspaceId, () -> null);
+            try {
+                return command.get();
+            } catch (WorkspaceContainerPausedException pausedMeanwhile) {
+                if (start >= MAX_PAUSED_STARTS) {
+                    throw pausedMeanwhile;
+                }
+            }
+        }
+    }
 }

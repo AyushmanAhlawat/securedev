@@ -37,7 +37,7 @@ results. The suite was not re-run for this report.
 | C2 Part 1 create file/folder | Done | `b7a27cc` | creation API tests | status pack after Part 3 | — |
 | C2 Part 2 run setup again | Done | `b7a27cc` | `WorkspaceSetupRerunApiTest` | — | — |
 | C2 security fix (file helper, git pause, B4, G4) | Done | `b7a27cc` | race probes (real Docker), helper checks | C2-G5 (amd64 openat2 unverified) | VPS |
-| C2 Part 3 rename/delete (+ 2 fixes) | Paused | — | — | file ops as activity; setup/preview wait for a pause | paused for O |
+| C2 Part 3 rename/delete (+ 2 fixes) | Built, checkpoint pending | `feature/files-rename-delete` | `WorkspaceFileRenameDeleteApiTest`, Docker helper + race probes, setup pause tests | live check (`docs/manual-checks.md`), `feature-c2-status.md` | — |
 | O1 Flyway, companies, tenant scoping, folders, labels | **Done, live** | `b7a27cc` + `5102224` | below | none | — |
 | O2 Accounts, sign-in, MFA, sessions, CSRF | Not started | — | — | — | — |
 | O3 Roles, permissions, invites | Not started | — | — | — | O2 |
