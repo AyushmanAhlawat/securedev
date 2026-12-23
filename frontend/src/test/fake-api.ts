@@ -24,8 +24,15 @@ export function meFor(nextStep: OnboardingStep, { owner = true } = {}): Me {
 
 type Answer = { status: number; body?: unknown };
 
-/** Replaces fetch: each path answers from the table (unknown paths fail the test); every call is recorded. */
-export function fakeApi(answers: Record<string, Answer | (() => Answer)>) {
+/** Answers every signed-in page needs besides its own data: the bell's unread count. */
+export const BELL: Record<string, Answer> = { "/api/v1/me/alerts/unread-count": { status: 200, body: { unreadCount: 0 } } };
+
+/**
+ * Replaces fetch: each path answers from the table (unknown paths fail the test); every call is recorded.
+ * The header bell's unread count answers 0 unless a test sets it.
+ */
+export function fakeApi(table: Record<string, Answer | (() => Answer)>) {
+  const answers = { ...BELL, ...table };
   const calls: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
@@ -68,4 +75,17 @@ export function bodyOf(method: string, path: string) {
   const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
   const call = [...calls].reverse().find(([input, init]) => String(input) === path && (init?.method ?? "GET") === method);
   return call?.[1]?.body ? JSON.parse(String(call[1].body)) : undefined;
+}
+
+/** A Home project row as GET /api/v1/home sends it. */
+export function homeProject(overrides: Record<string, unknown> = {}) {
+  return { projectId: 7, name: "acme/payflow", defaultBranch: "main", status: "ACTIVE", member: true, myRole: "OWNER",
+    folder: null, readOnly: false, workspaceId: null, workspaceStatus: "NONE", commitsBehind: null, unreadUpdates: 0,
+    memberCount: null, canManageAccess: false, ...overrides };
+}
+
+/** GET /api/v1/home for a role: only what that role is sent. */
+export function homeFor(overrides: Record<string, unknown> = {}) {
+  return { resume: null, projects: [homeProject()], updates: [], unreadUpdates: 0, unreadAlerts: 0, myActivity: [],
+    teamActivity: null, admin: null, ...overrides };
 }

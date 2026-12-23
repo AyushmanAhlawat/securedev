@@ -20,4 +20,6 @@ public interface SharedProjectRepository extends TenantRepository<SharedProject,
     List<SharedProject> findAllByCompanyIdAndGithubAppInstallationId(Long companyId, Long githubAppInstallationId);
 
     long countByCompanyId(Long companyId);
+
+    List<SharedProject> findAllByCompanyIdOrderByGithubRepoOwnerAscGithubRepoNameAsc(Long companyId);
 }

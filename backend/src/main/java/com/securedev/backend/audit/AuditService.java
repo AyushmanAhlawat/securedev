@@ -22,6 +22,13 @@ public interface AuditService {
     void recordAuditEvent(AuditEventType auditEventType, Long actorUserAccountId,
                           Long sharedProjectId, String auditTargetDescription);
 
+    /**
+     * The same, naming the member it is about (e.g. whose role changed) for their alert; that id is not stored in the
+     * audit row.
+     */
+    void recordAuditEvent(AuditEventType auditEventType, Long actorUserAccountId, Long sharedProjectId,
+                          String auditTargetDescription, Long subjectUserAccountId);
+
     /** Feature O1: an event tied to no company (e.g. a webhook that matches no installation). */
     void recordSystemAuditEvent(AuditEventType auditEventType, String auditTargetDescription);
 }

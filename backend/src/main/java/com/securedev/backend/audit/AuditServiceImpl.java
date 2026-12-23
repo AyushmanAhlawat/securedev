@@ -1,6 +1,7 @@
 package com.securedev.backend.audit;
 
 import com.securedev.backend.company.CompanyContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +18,13 @@ public class AuditServiceImpl implements AuditService {
 
     private final AuditEventRepository auditEventRepository;
     private final CompanyContext companyContext;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
-    public AuditServiceImpl(AuditEventRepository auditEventRepository, CompanyContext companyContext) {
+    public AuditServiceImpl(AuditEventRepository auditEventRepository, CompanyContext companyContext,
+                            ApplicationEventPublisher applicationEventPublisher) {
         this.auditEventRepository = auditEventRepository;
         this.companyContext = companyContext;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     /**
@@ -31,12 +35,18 @@ public class AuditServiceImpl implements AuditService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordAuditEvent(AuditEventType auditEventType, Long actorUserAccountId,
                                  Long sharedProjectId, String auditTargetDescription) {
-        auditEventRepository.save(new AuditEvent(
-                companyContext.requireCompanyId(),
-                auditEventType,
-                actorUserAccountId,
-                sharedProjectId,
-                truncate(auditTargetDescription)));
+        recordAuditEvent(auditEventType, actorUserAccountId, sharedProjectId, auditTargetDescription, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordAuditEvent(AuditEventType auditEventType, Long actorUserAccountId, Long sharedProjectId,
+                                 String auditTargetDescription, Long subjectUserAccountId) {
+        Long companyId = companyContext.requireCompanyId();
+        String target = truncate(auditTargetDescription);
+        auditEventRepository.save(new AuditEvent(companyId, auditEventType, actorUserAccountId, sharedProjectId, target));
+        applicationEventPublisher.publishEvent(new AuditRecordedEvent(companyId, auditEventType, actorUserAccountId,
+                sharedProjectId, target, subjectUserAccountId));
     }
 
     @Override

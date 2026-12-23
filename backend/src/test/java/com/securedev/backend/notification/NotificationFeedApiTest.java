@@ -92,6 +92,9 @@ class NotificationFeedApiTest {
     @MockitoBean
     private RepositoryMirrorService repositoryMirrorService;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     private UserAccount ownerUserAccount;
     private UserAccount memberUserAccount;
     private UserAccount strangerUserAccount;
@@ -154,6 +157,13 @@ class NotificationFeedApiTest {
             assertEquals(1, createdCount, "unique per (project, commit)");
         }
         assertEquals(2, feedOf(ownerUserAccount).size());
+        // Home alerts: one DEFAULT_BRANCH_UPDATED per new commit for each project member, none for a stranger.
+        for (UserAccount member : List.of(ownerUserAccount, memberUserAccount)) {
+            assertEquals(2, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_alerts WHERE recipient_user_account_id = ? "
+                    + "AND alert_type = 'DEFAULT_BRANCH_UPDATED'", Integer.class, member.getUserAccountId()));
+        }
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_alerts WHERE recipient_user_account_id = ?",
+                Integer.class, strangerUserAccount.getUserAccountId()));
     }
 
     @Test

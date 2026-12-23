@@ -14,6 +14,7 @@ public record NotificationFeedItemResponse(
         Long id,
         Long sharedProjectId,
         String type,
+        String category,
         String title,
         String body,
         Integer commitCount,

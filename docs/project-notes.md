@@ -89,9 +89,14 @@ No history, logs or test output here. Keep under ~150 lines.
   deferred to O5.
 - **O4 Step A** Onboarding gate, Connect GitHub (option A), choose repositories (V5), mock data removed — done.
 - **O3** Roles, permissions, invites (V6), members/roles/invite UI, O3-B1 (authenticator double set-up), O3-G4
-  (removal/downgrade take effect at once), G-O4 (V7 `outcome_reason`), local setup templates — on
-  `feature/o3-roles-invites`, checkpoint pending. Open: re-invite DM Infotech, then remove the legacy GitHub sign-in
+  (removal/downgrade take effect at once), G-O4 (V7 `outcome_reason`), local setup templates — merged (PR #1). Open: re-invite DM Infotech, then remove the legacy GitHub sign-in
   (`docs/manual-checks.md`).
+- **Home (Part B)** Role-aware Home on `feature/home-dashboard`: `GET /api/v1/home` (projects, resume, updates,
+  activity mine/team, admin summary; server-filtered), alerts (V8 `user_alerts`, 16 types made from audit events via
+  `AuditAlertRouter` + direct hooks; `/api/v1/me/alerts`, 90-day cleanup), announcement categories
+  (BREAKING/RELEASE/NOTICE), header bell (60 s poll while visible) and `/alerts`; Home-G2: updates follow the
+  projects Home shows (`projects.manage` → every company project) — checkpoint pending. Home-G1 (`/settings/github`
+  links) goes with `feature/settings-projects`.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -110,6 +115,7 @@ No history, logs or test output here. Keep under ~150 lines.
   through a link; edit it in the terminal"; reads still follow links that stay inside /workspace.
 
 ## J (hardening) — one line each
+- Alerts/bell push via SSE or WebSocket instead of the 60 s poll.
 - Production previews on a separate registrable domain; refuse to start if the preview suffix is under the API domain.
 - Wildcard TLS for previews (`https`, Secure `__Host-` cookie); listener behind the TLS proxy.
 - In-memory state → Redis/shared store (limits, tickets, previews, cooldowns, pending updates).

@@ -17,4 +17,7 @@ public interface UserNotificationFeedService {
 
     /** Marks everything up to upToId read in each of the caller's projects (markers only move forward). */
     UnreadNotificationCountResponse markNotificationsRead(Long actingUserAccountId, Long upToId);
+
+    /** Home dashboard: unread updates per project the user can open (project id → count). */
+    java.util.Map<Long, Long> getUnreadCountsByProject(Long actingUserAccountId);
 }

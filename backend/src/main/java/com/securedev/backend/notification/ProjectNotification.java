@@ -58,6 +58,12 @@ public class ProjectNotification {
     private String title;
 
     /** Announcements only: plain text from the owner. Null for MAIN_UPDATED (no commit messages, no names). */
+    /** Announcements only: BREAKING, RELEASE or NOTICE. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "category", length = 20)
+    private AnnouncementCategory category;
+
     @Column(name = "body", length = MAX_BODY_LENGTH)
     private String body;
 
@@ -96,12 +102,13 @@ public class ProjectNotification {
         return projectNotification;
     }
 
-    public static ProjectNotification announcement(Long companyId, Long sharedProjectId, String title, String body,
-                                                   Long createdByUserAccountId) {
+    public static ProjectNotification announcement(Long companyId, Long sharedProjectId, AnnouncementCategory category,
+                                                   String title, String body, Long createdByUserAccountId) {
         ProjectNotification projectNotification = new ProjectNotification();
         projectNotification.companyId = companyId;
         projectNotification.sharedProjectId = sharedProjectId;
         projectNotification.notificationType = ProjectNotificationType.ANNOUNCEMENT;
+        projectNotification.category = category;
         projectNotification.title = title;
         projectNotification.body = body;
         projectNotification.createdByUserAccountId = createdByUserAccountId;
@@ -118,6 +125,7 @@ public class ProjectNotification {
     public Long getSharedProjectId() { return sharedProjectId; }
     public ProjectNotificationType getNotificationType() { return notificationType; }
     public String getTitle() { return title; }
+    public AnnouncementCategory getCategory() { return category; }
     public String getBody() { return body; }
     public String getNewCommitId() { return newCommitId; }
     public Integer getCommitCount() { return commitCount; }

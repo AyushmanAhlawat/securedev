@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { AlertsBell } from "@/components/layout/alerts-bell";
 import { Logo } from "@/components/layout/logo";
 import { ThemeMenu } from "@/components/layout/theme-menu";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -17,6 +18,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <span className="truncate text-sm text-muted">{me.company.name}</span>
         <div className="ml-auto flex items-center gap-3">
           <ThemeMenu />
+          <AlertsBell />
           <UserMenu onInvite={() => setInviting(true)} />
         </div>
       </header>

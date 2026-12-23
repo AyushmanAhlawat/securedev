@@ -20,6 +20,7 @@ public class OnboardingWebConfig implements WebMvcConfigurer {
                 "/api/v1/projects", "/api/v1/projects/**",
                 "/api/v1/workspaces", "/api/v1/workspaces/**",
                 "/api/v1/me/notifications", "/api/v1/me/notifications/**",
-                "/api/v1/me/activity", "/api/v1/me/activity/**");
+                "/api/v1/me/activity", "/api/v1/me/activity/**",
+                "/api/v1/home");
     }
 }

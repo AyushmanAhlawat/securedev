@@ -131,6 +131,15 @@ class SchemaMigrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM company_role_permissions", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM invites WHERE custom_role_id IS NULL", Integer.class));
 
+        // V8: existing announcements are NOTICE; alerts need a known severity; categories are checked.
+        assertEquals(List.of("NOTICE"), jdbc.queryForList(
+                "SELECT category FROM project_notifications WHERE notification_type = 'ANNOUNCEMENT'", String.class));
+        assertThrows(Exception.class, () -> jdbc.update("UPDATE project_notifications SET category = 'GOSSIP'"));
+        jdbc.update("INSERT INTO user_alerts (company_id, recipient_user_account_id, alert_type, severity, title, created_at) "
+                + "VALUES (?, 1, 'SESSION_NEW', 'INFO', 'New sign-in', CURRENT_TIMESTAMP)", companyId);
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO user_alerts (company_id, recipient_user_account_id, "
+                + "alert_type, severity, title, created_at) VALUES (?, 1, 'SESSION_NEW', 'LOUD', 'x', CURRENT_TIMESTAMP)", companyId));
+
         // V7 (G-O4): a delivery's reason is its outcome reason.
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM github_webhook_deliveries WHERE delivery_id = 'd-1' "
                 + "AND outcome_reason IS NULL", Integer.class));
