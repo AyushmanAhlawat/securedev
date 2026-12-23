@@ -16,6 +16,7 @@ export const appConfig = {
     verifyEmail: "/signup/verify-email",
     companyDetails: "/signup/company",
     authenticator: "/signup/authenticator",
+    signInAuthenticator: "/login/authenticator",
     forgotPassword: "/forgot-password",
     resetPassword: "/reset-password",
     home: "/home",

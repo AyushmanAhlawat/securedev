@@ -238,6 +238,32 @@ class InviteApiTest {
         invitee.postJson("/api/v1/invites/lookup", "{\"token\":\"" + token + "\"}", 200);
     }
 
+    @Test
+    void theAuthenticatorKeyShownIsTheOneCheckedEvenWhenThePageAsksTwiceAtOnce() throws Exception {
+        String email = "twice-" + suffix + "@example.com";
+        invite(sessionOf(owner), email, "VIEWER", "[]").andExpect(status().isCreated());
+        Browser invitee = new Browser();
+        invitee.postJson("/api/v1/invites/accept", acceptBody(tokenSentTo(email), "Tw Ice"), 200);
+
+        // Like React StrictMode in development: two enrol requests at the same time, then a reload.
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<String> enrol = () -> JsonPath.read(mockMvc.perform(post("/api/v1/auth/totp/enrol")
+                            .session(invitee.session).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.otpauthUri");
+            List<java.util.concurrent.Future<String>> answers = pool.invokeAll(List.of(enrol, enrol));
+            String first = answers.get(0).get();
+            assertEquals(first, answers.get(1).get(), "both requests show the same key");
+            invitee.postJson("/api/v1/auth/totp/enrol", "{}", 200);
+            String reloaded = JsonPath.read(invitee.last, "$.otpauthUri");
+            assertEquals(first, reloaded, "a reload shows it again instead of replacing it");
+            invitee.postJson("/api/v1/auth/totp/confirm", "{\"code\":\"" + TestAuthenticator.currentCode(first) + "\"}", 200);
+        } finally {
+            pool.shutdownNow();
+        }
+        invitee.postJson("/api/v1/auth/totp/enrol", "{}", 401); // confirmed: no second set-up in this session
+    }
+
     // ---------- helpers ----------
 
     /** One browser: follows the session the server hands out (it changes on accept and at sign-in). */

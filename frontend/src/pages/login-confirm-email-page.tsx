@@ -34,7 +34,7 @@ export function LoginConfirmEmailPage() {
     event.preventDefault();
     if ((await confirm.run(ticket, code.trim())).ok) {
       signInTicket.forget();
-      navigate(appConfig.routes.authenticator, { replace: true });
+      navigate(appConfig.routes.signInAuthenticator, { replace: true });
     }
   };
 

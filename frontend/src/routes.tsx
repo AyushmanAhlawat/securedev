@@ -27,6 +27,7 @@ import { InviteAcceptPage } from "@/pages/invite-accept-page";
 import { SettingsMembersPage } from "@/pages/settings-members-page";
 import { SettingsRolesPage } from "@/pages/settings-roles-page";
 import { INVITE_ACCEPT_COPY } from "@/data/team-copy";
+import { SIGN_UP_AUTHENTICATOR_STEP } from "@/data/auth-copy";
 import { OnboardingRepositoriesPage } from "@/pages/onboarding-repositories-page";
 import { OnboardingInvitePage } from "@/pages/onboarding-invite-page";
 import { OnboardingPendingPage } from "@/pages/onboarding-pending-page";
@@ -54,7 +55,9 @@ export const routes: RouteObject[] = [
       { path: appConfig.routes.signUp, element: <SignUpPage /> },
       { path: appConfig.routes.verifyEmail, element: <VerifyEmailPage /> },
       { path: appConfig.routes.companyDetails, element: <CompanyDetailsPage /> },
-      { path: appConfig.routes.authenticator, element: <AuthenticatorPage /> },
+      { path: appConfig.routes.authenticator, element: <AuthenticatorPage step={SIGN_UP_AUTHENTICATOR_STEP} /> },
+      // Sign-in of an account without an authenticator (after the email code): no sign-up steps.
+      { path: appConfig.routes.signInAuthenticator, element: <AuthenticatorPage /> },
       { path: appConfig.routes.forgotPassword, element: <ForgotPasswordPage /> },
       { path: appConfig.routes.resetPassword, element: <ResetPasswordPage /> },
       // The GitHub window's last page: no data, only a result code to the SecureDev window (outside the gate).

@@ -16,6 +16,14 @@ public interface UserAccountRepository extends TenantRepository<UserAccount, Lon
 
     long countByCompanyId(Long companyId);
 
+    /** Feature O3 (authenticator set-up): the row, locked until the transaction ends (one enrolment at a time). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT u FROM UserAccount u WHERE u.companyId = :companyId AND u.userAccountId = :userAccountId")
+    Optional<UserAccount> lockByCompanyIdAndUserAccountId(
+            @org.springframework.data.repository.query.Param("companyId") Long companyId,
+            @org.springframework.data.repository.query.Param("userAccountId") Long userAccountId);
+
     /** Feature O3: members who are not REMOVED (onboarding: is the owner still alone?). */
     long countByCompanyIdAndUserStatusNot(Long companyId, UserAccountStatus userStatus);
 

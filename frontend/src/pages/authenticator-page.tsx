@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi, type TotpConfirmed, type TotpEnrolment } from "@/api/auth";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
@@ -15,7 +15,7 @@ import { useApiAction } from "@/lib/use-api-action";
  * Sign-up, step 4 of 4: add SecureDev to an authenticator app, confirm one code, then the recovery codes — shown
  * once, kept only in this page's memory (never stored), gone when the user continues.
  */
-export function AuthenticatorPage({ step = { current: 4, total: 4 } }: { step?: { current: number; total: number } }) {
+export function AuthenticatorPage({ step }: { step?: { current: number; total: number } }) {
   const navigate = useNavigate();
   const enrol = useApiAction(authApi.enrolTotp);
   const confirm = useApiAction(authApi.confirmTotp);
@@ -24,11 +24,14 @@ export function AuthenticatorPage({ step = { current: 4, total: 4 } }: { step?: 
   const [code, setCode] = useState("");
   const [savedCodes, setSavedCodes] = useState(false);
   const runEnrol = enrol.run;
+  // Asked once per page, also when React StrictMode runs effects twice in development (the server would show the
+  // same pending key anyway; one request is simply cleaner).
+  const enrolStarted = useRef(false);
 
   useEffect(() => {
-    let current = true;
-    runEnrol().then((result) => { if (current && result.ok) setEnrolment(result.value); });
-    return () => { current = false; };
+    if (enrolStarted.current) return;
+    enrolStarted.current = true;
+    runEnrol().then((result) => { if (result.ok) setEnrolment(result.value); });
   }, [runEnrol]);
 
   async function submit(event: FormEvent) {

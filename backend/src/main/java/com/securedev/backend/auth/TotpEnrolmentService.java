@@ -57,15 +57,28 @@ public class TotpEnrolmentService {
         this.clock = Clock.systemUTC();
     }
 
+    /**
+     * The key to add to the authenticator app. A pending (not yet confirmed) key is shown again rather than replaced:
+     * the page may ask twice (a reload, React StrictMode in development, two tabs) and confirm must check the key the
+     * person actually scanned. The row is locked so two simultaneous first calls agree on one key.
+     */
     @Transactional
     public String enrol(HttpServletRequest request) {
         AuthenticatorEnrolment enrolment = requireEnrolment(request);
-        UserAccount user = requireUser(enrolment);
+        UserAccount user = userAccountRepository.lockByCompanyIdAndUserAccountId(enrolment.companyId(),
+                        enrolment.userAccountId())
+                .filter(found -> !found.hasConfirmedTotp())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, NO_ENROLMENT_MESSAGE));
         String slug = companyRepository.findById(enrolment.companyId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, NO_ENROLMENT_MESSAGE))
                 .getSlug();
-        byte[] secret = Totp.newSecret(keyedHasher.secureRandom());
-        user.startTotpEnrolment(secretBox.encrypt(secret));
+        byte[] secret;
+        if (user.getTotpSecretEncrypted() != null) {
+            secret = secretBox.decrypt(user.getTotpSecretEncrypted());
+        } else {
+            secret = Totp.newSecret(keyedHasher.secureRandom());
+            user.startTotpEnrolment(secretBox.encrypt(secret));
+        }
         return Totp.otpauthUri(ISSUER, slug + ":" + user.getEmail(), secret);
     }
 
