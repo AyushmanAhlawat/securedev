@@ -241,7 +241,8 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
             <EditorArea active={active} openPaths={tabs.files.map((file) => file.path)} readOnly={!canWrite}
                         copyLineLimit={copyLineLimit} onChange={tabs.edit} onCopyBlocked={onCopyBlocked} />
           </div>
-          <BottomPanel workspaceId={workspaceId} canWrite={canWrite} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked}
+          <BottomPanel workspaceId={workspaceId} projectId={project.projectId} canWrite={canWrite}
+                       canSeePackages={overview.permissions.includes(PERMISSIONS.auditView)} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked}
                        watermark={policy.state.kind === "ready" && policy.state.data.watermarkEnabled ? watermarkText : null} />
           <footer className="flex min-h-8 flex-wrap items-center gap-3 border-t border-line bg-panel px-3 py-1 text-xs text-muted" role="status">
             {active && <span className="font-mono">{active.path}</span>}

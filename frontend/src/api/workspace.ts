@@ -33,6 +33,26 @@ export type ChangedFile = {
   changeType: "MODIFIED" | "ADDED" | "DELETED" | "RENAMED" | "UNTRACKED" | "OTHER" | string;
 };
 
+/** A preview's state: OPEN, NOT_LISTENING, or LOCALHOST_ONLY (hint says what to change). No ticket in here. */
+export type PreviewStatus = { previewId: string; port: number; state: string; hint?: string; requestCount: number };
+
+export type Previews = {
+  previewEnabled: boolean;
+  containerRunning: boolean;
+  previews: PreviewStatus[];
+  listeningPorts: { port: number; localhostOnly: boolean }[];
+};
+
+export type PackageRequest = {
+  workspaceId: string;
+  githubLogin: string;
+  ecosystem: string;
+  packageName: string;
+  packageVersion: string;
+  requestCount: number;
+  lastSeenAt: string;
+};
+
 export type AntiLeakPolicy = { copyLineLimit: number; watermarkEnabled: boolean; watermarkText: string };
 
 const base = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -73,6 +93,14 @@ export const workspaceApi = {
   /** 409 "Commit your changes first", or a conflict with conflictingPaths (nothing changed). */
   updateFromDefaultBranch: (workspaceId: string) =>
     api.post<{ outcome: string; newHeadSha: string }>(`${base(workspaceId)}/update-from-default-branch`),
+  previews: (workspaceId: string, signal?: AbortSignal) => api.get<Previews>(`${base(workspaceId)}/previews`, signal),
+  /** previewUrl carries a single-use ticket: open it once in a new tab, never show or log it. */
+  openPreview: (workspaceId: string, port: number) =>
+    api.post<{ previewId: string; port: number; previewUrl: string }>(`${base(workspaceId)}/previews`, { port }),
+  closePreview: (workspaceId: string, port: number) => api.delete<void>(`${base(workspaceId)}/previews/${port}`),
+  /** The project's package downloads (audit.view); the workspace view keeps its own. */
+  packageRequests: (projectId: number, signal?: AbortSignal) =>
+    api.get<PackageRequest[]>(`/api/v1/projects/${projectId}/package-requests`, signal),
   list: (workspaceId: string, path: string, signal?: AbortSignal) =>
     api.get<FileEntry[]>(`${base(workspaceId)}/files${path ? pathQuery(path) : ""}`, signal),
   read: (workspaceId: string, path: string, signal?: AbortSignal) =>

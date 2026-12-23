@@ -102,6 +102,16 @@ Automated: `unified-diff.test.ts` (rebuilding the committed version from the dif
 - [ ] Commit on `main` → `main` moves on → "main was updated → Update now" → merged; with an uncommitted change →
       "Commit your changes first"; same line changed on both sides → conflict dialog lists the file, nothing changed.
 
+## Workspace UI — W4 preview and packages
+Automated: W4 tests in `workspace-page.test.tsx` (new tab gets the one-time address directly, never shown; blocked
+tab; states and hint; close; port check; preview off; packages for audit.view; project page → workspace).
+- [ ] Owner turns App preview on for payflow; #5 runs `npm run dev -- --host 0.0.0.0` → Preview tab lists the port →
+      Open → the app loads in a new tab (address bar shows the preview origin, no ticket left in it).
+- [ ] Start a server on 127.0.0.1 only → LOCALHOST_ONLY with the hint; close a preview → its tab stops working.
+- [ ] Owner turns preview off → the tab says it is off; open previews close.
+- [ ] Owner (audit.view): Packages tab shows this workspace's npm downloads after an `npm install`.
+- [ ] Home Resume card and the project page's "Open workspace" both land on the workspace.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

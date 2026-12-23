@@ -2,6 +2,8 @@ import { lazy, Suspense, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Button } from "@/components/ui/button";
+import { PackageRequests } from "@/components/workspace/package-requests";
+import { PreviewPanel } from "@/components/workspace/preview-panel";
 import { ServicesStatus } from "@/components/workspace/services-status";
 import { SetupLogView } from "@/components/workspace/setup-log-view";
 import { Watermark } from "@/components/workspace/watermark";
@@ -11,10 +13,15 @@ import { cn } from "@/lib/utils";
 
 const TerminalView = lazy(() => import("@/components/workspace/terminal-view"));
 
-/** Below the editor: terminals (writers only, up to the limit, each stays connected when hidden), services, setup. */
-export function BottomPanel({ workspaceId, canWrite, copyLineLimit, onCopyBlocked, watermark }: {
+/**
+ * Below the editor: terminals (writers only, up to the limit, each stays connected when hidden), services, setup,
+ * app previews (writers) and the workspace's package downloads (audit.view).
+ */
+export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, copyLineLimit, onCopyBlocked, watermark }: {
   workspaceId: string;
+  projectId: number;
   canWrite: boolean;
+  canSeePackages: boolean;
   copyLineLimit: number;
   onCopyBlocked: () => void;
   /** null when the project's watermark is off. */
@@ -65,6 +72,8 @@ export function BottomPanel({ workspaceId, canWrite, copyLineLimit, onCopyBlocke
           )}
           {tab("services", copy.panel.services)}
           {tab("setup", copy.panel.setup)}
+          {canWrite && tab("preview", copy.panel.preview)}
+          {canSeePackages && tab("packages", copy.panel.packages)}
         </div>
         <Button size="sm" variant="ghost" className="size-7 p-0" aria-label={hidden ? copy.panel.show : copy.panel.hide}
                 onClick={() => setHidden((value) => !value)}>
@@ -83,6 +92,12 @@ export function BottomPanel({ workspaceId, canWrite, copyLineLimit, onCopyBlocke
         ))}
         {active === "services" && (
           <div className="absolute inset-0 overflow-auto"><ServicesStatus workspaceId={workspaceId} copy={{ ...copy.services, retry: copy.retry }} /></div>
+        )}
+        {active === "preview" && (
+          <div className="absolute inset-0 overflow-auto"><PreviewPanel workspaceId={workspaceId} retryLabel={copy.retry} /></div>
+        )}
+        {active === "packages" && (
+          <div className="absolute inset-0 overflow-auto"><PackageRequests projectId={projectId} workspaceId={workspaceId} retryLabel={copy.retry} /></div>
         )}
         {active === "setup" && (
           <div className="absolute inset-0 overflow-auto">

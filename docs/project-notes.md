@@ -125,7 +125,11 @@ No history, logs or test output here. Keep under ~150 lines.
   focus — never on a timer); Monaco side-by-side comparison, the committed version rebuilt in the browser from the
   unified diff + the current file (new: empty; deleted: from the diff; binary/truncated: shown as text); discard,
   commit (selected or all), new branch, push, pull request (link); "main was updated → Update now" banner with
-  "commit first" and conflict-list answers. No backend change.
+  "commit first" and conflict-list answers. No backend change. W3 committed (`d436582`).
+  W4 built: Preview tab (writers; only when the project has preview on): listening ports and a typed port open a new
+  tab that receives the one-time preview address directly (never shown, stored or logged), states OPEN /
+  NOT_LISTENING / LOCALHOST_ONLY with the server's hint, open again, close; Packages tab (audit.view) with this
+  workspace's downloads (the project log, filtered in the browser).
 - **dompurify override:** `frontend/package.json` `overrides` pins dompurify ^3.5.1 because Monaco 0.58 pins a
   vulnerable 3.4.17; drop the override once a Monaco release depends on a fixed dompurify (check `npm ls dompurify`).
 - **T** Pre-push test gate — pending.

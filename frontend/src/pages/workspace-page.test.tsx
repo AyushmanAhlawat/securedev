@@ -263,7 +263,7 @@ describe("the panel: terminals, services, setup", () => {
     expect(within(panel).getAllByTestId("watermark").length).toBe(1);
     fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
     fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
-    expect(within(panel).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminal 1", "Terminal 2", "Terminal 3", "Services", "Setup"]);
+    expect(within(panel).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminal 1", "Terminal 2", "Terminal 3", "Services", "Setup", "Preview"]);
     expect((within(panel).getByRole("button", { name: "New terminal" }) as HTMLButtonElement).disabled).toBe(true);
     expect(await within(panel).findAllByTestId("terminal-stub")).toHaveLength(3);
     fireEvent.click(within(panel).getByRole("button", { name: "Close terminal 2" }));
@@ -474,5 +474,95 @@ describe("main was updated", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update now" }));
     const dialog = await screen.findByRole("dialog", { name: "The update conflicts with your commits" });
     expect(within(dialog).getByText("src/App.java")).toBeTruthy();
+  });
+});
+
+describe("app previews and packages", () => {
+  const PREVIEWS = { previewEnabled: true, containerRunning: true,
+    previews: [{ previewId: "p1", port: 3000, state: "LOCALHOST_ONLY", hint: "Start the dev server with --host 0.0.0.0", requestCount: 4 }],
+    listeningPorts: [{ port: 5173, localhostOnly: false }, { port: 3000, localhostOnly: true }] };
+  const SECRET_URL = "https://p1.preview.example/__securedev/open?ticket=one-time";
+
+  async function openPreviewTab(extra: Record<string, unknown> = {}) {
+    const calls = openWorkspace({ extra: { [`GET ${WS}/previews`]: { status: 200, body: PREVIEWS }, ...extra } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Preview" }));
+    await within(panel).findByText("Listening now");
+    return { calls, panel };
+  }
+
+  it("opens a listening port in a new tab that gets the one-time address directly; the address is never shown", async () => {
+    const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const { calls, panel } = await openPreviewTab({ [`POST ${WS}/previews`]: { status: 201, body: { previewId: "p2", port: 5173, previewUrl: SECRET_URL } } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open port 5173" }));
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith(SECRET_URL));
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    expect(bodyOf("POST", `${WS}/previews`)).toEqual({ port: 5173 });
+    expect(document.body.textContent).not.toContain("ticket");
+    await waitFor(() => expect(calls.filter((call) => call === `GET ${WS}/previews`)).toHaveLength(2));
+  });
+
+  it("a blocked new tab is explained and nothing is opened on the server", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { calls, panel } = await openPreviewTab();
+    fireEvent.click(within(panel).getByRole("button", { name: "Open port 5173" }));
+    expect(await within(panel).findByText(/blocked the new tab/)).toBeTruthy();
+    expect(calls).not.toContain(`POST ${WS}/previews`);
+  });
+
+  it("shows each preview's state with the hint, closes one, and checks a typed port", async () => {
+    const { calls, panel } = await openPreviewTab({ [`DELETE ${WS}/previews/3000`]: { status: 204 } });
+    expect(within(panel).getByText("localhost only")).toBeTruthy();
+    expect(within(panel).getByText("Start the dev server with --host 0.0.0.0")).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Open port 3000 (only on localhost)" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Close preview on port 3000" }));
+    await waitFor(() => expect(calls).toContain(`DELETE ${WS}/previews/3000`));
+    fireEvent.change(within(panel).getByLabelText("Port"), { target: { value: "80" } });
+    expect(within(panel).getByText("Use a port from 1024 to 65535.")).toBeTruthy();
+    expect((within(panel).getByRole("button", { name: "Open preview" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says so when the project has previews off", async () => {
+    openWorkspace({ extra: { [`GET ${WS}/previews`]: { status: 200, body: { ...PREVIEWS, previewEnabled: false } } } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Preview" }));
+    expect(await within(panel).findByText(/App preview is off for this project/)).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: /Open port/ })).toBeNull();
+  });
+
+  it("audit.view holders see this workspace's package downloads; others get no Packages tab", async () => {
+    openWorkspace({ permissions: ["audit.view", "project.code.write"], extra: { "GET /api/v1/projects/7/package-requests": { status: 200, body: [
+      { workspaceId: "ws-1", githubLogin: "dev", ecosystem: "NPM", packageName: "react", packageVersion: "19.3.1", requestCount: 2, lastSeenAt: new Date().toISOString() },
+      { workspaceId: "ws-other", githubLogin: "x", ecosystem: "NPM", packageName: "left-pad", packageVersion: "1.3.0", requestCount: 1, lastSeenAt: new Date().toISOString() },
+    ] } } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Packages" }));
+    expect(await within(panel).findByText("react")).toBeTruthy();
+    expect(within(panel).queryByText("left-pad")).toBeNull();
+    cleanup();
+    openWorkspace();
+    const otherPanel = await screen.findByRole("region", { name: "Workspace panel" });
+    expect(within(otherPanel).queryByRole("tab", { name: "Packages" })).toBeNull();
+  });
+
+  it("the project page's Open workspace lands here", async () => {
+    openWorkspace();
+    await screen.findByRole("button", { name: "README.md" });
+    cleanup();
+    fakeApi({
+      "/api/v1/me": { status: 200, body: meFor("DONE") },
+      "/api/v1/auth/csrf": { status: 204 },
+      "GET /api/v1/projects/7/overview": { status: 200, body: { project: homeProject({ workspaceStatus: "RUNNING" }), permissions: ["project.code.write"] } },
+      "POST /api/v1/workspaces": { status: 200, body: { workspaceId: "ws-1", sharedProjectId: 7, githubRepoFullName: "acme/payflow", status: "READY" } },
+      [`GET ${WS}/sync-status`]: { status: 200, body: { currentBranchName: "main", defaultBranchName: "main", commitsBehind: 0, uncommittedChangeCount: 0 } },
+      [`GET ${WS}/anti-leak-policy`]: { status: 200, body: { copyLineLimit: 5, watermarkEnabled: true, watermarkText: "x" } },
+      [`GET ${WS}/files`]: { status: 200, body: ROOT },
+    });
+    openPage("/projects/7");
+    fireEvent.click(await screen.findByRole("link", { name: "Open workspace" }));
+    expect(await screen.findByRole("button", { name: "README.md" })).toBeTruthy();
+    expect(screen.getByRole("tree", { name: "Files" })).toBeTruthy();
   });
 });
