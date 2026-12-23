@@ -11,6 +11,13 @@ public interface GithubAppClient {
     /** Empty if the app is not installed on owner/repo. */
     Optional<Long> findRepositoryInstallationId(String repositoryOwner, String repositoryName);
 
+    /**
+     * Feature O4: every repository the App may access in this installation (names and default branches), read with a
+     * short token limited to metadata:read. At most 1,000.
+     */
+    java.util.List<com.securedev.backend.githubapp.dto.GithubAccessibleRepository> listInstallationRepositories(
+            Long installationId);
+
     /** A 1-hour token limited to this one repository. */
     GithubAppInstallationToken createRepositoryInstallationToken(Long installationId, String repositoryName);
 

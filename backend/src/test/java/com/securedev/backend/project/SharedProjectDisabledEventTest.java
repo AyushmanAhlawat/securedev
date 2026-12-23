@@ -1,5 +1,10 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.githubapp.GithubInstallation;
+import com.securedev.backend.githubapp.GithubInstallationRepository;
+import java.time.Instant;
+import java.util.Optional;
+
 import com.securedev.backend.audit.AuditService;
 import com.securedev.backend.company.TestCompanies;
 import org.junit.jupiter.api.Test;
@@ -19,8 +24,10 @@ class SharedProjectDisabledEventTest {
 
     private final SharedProjectRepository sharedProjectRepository = mock(SharedProjectRepository.class);
     private final ApplicationEventPublisher applicationEventPublisher = mock(ApplicationEventPublisher.class);
+    private final GithubInstallationRepository githubInstallationRepository = mock(GithubInstallationRepository.class);
     private final SharedProjectAppAccessService sharedProjectAppAccessService = new SharedProjectAppAccessServiceImpl(
-            sharedProjectRepository, mock(AuditService.class), applicationEventPublisher, TestCompanies.fixedContext(1L));
+            sharedProjectRepository, mock(AuditService.class), applicationEventPublisher, TestCompanies.fixedContext(1L),
+            githubInstallationRepository);
 
     private SharedProject projectWithStatus(SharedProjectStatus sharedProjectStatus) {
         SharedProject sharedProject = mock(SharedProject.class);
@@ -32,13 +39,15 @@ class SharedProjectDisabledEventTest {
         when(sharedProject.isActive()).thenReturn(sharedProjectStatus == SharedProjectStatus.ACTIVE);
         when(sharedProject.getGithubAppInstallationId()).thenReturn(1L);
         when(sharedProject.getGithubRepoFullName()).thenReturn("acme/app");
+        when(githubInstallationRepository.findByGithubInstallationId(1L))
+                .thenReturn(Optional.of(new GithubInstallation(1L, 1L, "acme", null, Instant.EPOCH)));
         return sharedProject;
     }
 
     @Test
     void repositoryRemovedFromTheAppPublishesDisabled() {
         SharedProject activeProject = projectWithStatus(SharedProjectStatus.ACTIVE);
-        when(sharedProjectRepository.findAllByGithubAppInstallationId(1L)).thenReturn(List.of(activeProject));
+        when(sharedProjectRepository.findAllByCompanyIdAndGithubAppInstallationId(1L, 1L)).thenReturn(List.of(activeProject));
 
         sharedProjectAppAccessService.disableProjectForRepository(1L, "acme/app");
 
@@ -48,7 +57,7 @@ class SharedProjectDisabledEventTest {
     @Test
     void unsuspendingDoesNotPublishDisabled() {
         SharedProject suspendedProject = projectWithStatus(SharedProjectStatus.APP_SUSPENDED);
-        when(sharedProjectRepository.findAllByGithubAppInstallationId(1L)).thenReturn(List.of(suspendedProject));
+        when(sharedProjectRepository.findAllByCompanyIdAndGithubAppInstallationId(1L, 1L)).thenReturn(List.of(suspendedProject));
 
         sharedProjectAppAccessService.enableProjectsForInstallation(1L);
 

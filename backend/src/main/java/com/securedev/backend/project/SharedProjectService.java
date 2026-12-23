@@ -20,6 +20,14 @@ public interface SharedProjectService {
      */
     SharedProjectResponse connectSharedProject(Long actingUserAccountId, ConnectSharedProjectRequest request);
 
+    /**
+     * Feature O4: a repository the owner chose from the company's own GitHub installation (already verified, so no
+     * per-user GitHub admin check). An existing active project for it is returned as it is.
+     */
+    SharedProjectResponse connectFromCompanyInstallation(Long actingUserAccountId, Long githubAppInstallationId,
+                                                         String githubRepoOwner, String githubRepoName,
+                                                         String defaultBranchName);
+
     /** Every project the user owns or was invited to, with their role and scope. */
     List<SharedProjectResponse> listMySharedProjects(Long actingUserAccountId);
 

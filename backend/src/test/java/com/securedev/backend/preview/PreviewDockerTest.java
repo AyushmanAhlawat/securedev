@@ -261,6 +261,7 @@ class PreviewDockerTest {
         memberUserAccount = registerUser("pd-member-" + RUN_ID);
         otherMemberUserAccount = registerUser("pd-other-" + RUN_ID);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
+        testTenants.linkGithubInstallation(companyId, 1L);
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString())).thenReturn("admin");
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(any(), anyString())).thenReturn("test-token");

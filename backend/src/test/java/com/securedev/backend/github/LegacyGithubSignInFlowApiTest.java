@@ -108,6 +108,7 @@ class LegacyGithubSignInFlowApiTest {
         githubAnswersFor(owner, "owner-code");
         githubAnswersFor(member, "member-code");
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
+        testTenants.linkGithubInstallation(companyId, 1L);
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("admin");
@@ -196,11 +197,14 @@ class LegacyGithubSignInFlowApiTest {
                 userAccount.getGithubUserId(), userAccount.getGithubLogin(), userAccount.getDisplayName()));
     }
 
+    /** Sign-in hands out a new session (no fixation): the test continues with that one. */
     private MockHttpSession signIn(String code) throws Exception {
-        MockHttpSession session = new MockHttpSession();
-        mockMvc.perform(get("/api/v1/github/callback").param("code", code).session(session))
-                .andExpect(status().isOk());
+        MockHttpSession session = (MockHttpSession) mockMvc.perform(get("/api/v1/github/callback").param("code", code)
+                        .session(new MockHttpSession()))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
         assertTrue(session.getAttribute("securedev.companyId") instanceof Long, "the session holds the company");
+        assertTrue(session.getAttribute("securedev.userSessionId") instanceof String,
+                "a legacy sign-in is a server-side session (SDSESSION) like a password sign-in");
         return session;
     }
 

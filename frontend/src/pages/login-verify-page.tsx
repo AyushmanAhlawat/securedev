@@ -20,6 +20,8 @@ export function LoginVerifyPage() {
   const [methodId, setMethodId] = useState<MfaMethod>("totp");
   const [code, setCode] = useState("");
   const { run, pending, error } = useApiAction(authApi.completeMfa);
+  const emailCode = useApiAction(authApi.sendLoginEmailCode);
+  const [emailSent, setEmailSent] = useState(false);
   const method = MFA_METHODS.find((candidate) => candidate.id === methodId) ?? MFA_METHODS[0];
 
   if (!ticket) {
@@ -57,7 +59,14 @@ export function LoginVerifyPage() {
           <Input id="code" autoComplete="one-time-code" inputMode={method.inputMode} maxLength={method.maxLength}
                  required value={code} onChange={(e) => setCode(e.target.value)} />
         </FormField>
-        <ApiErrorNotice error={error} />
+        {methodId === "emailCode" && (
+          <Button type="button" variant="outline" className="w-full" disabled={emailCode.pending}
+                  onClick={async () => setEmailSent((await emailCode.run(ticket)).ok)}>
+            {emailSent ? "Send another code" : "Email me a code"}
+          </Button>
+        )}
+        {emailSent && !emailCode.error && <Notice tone="ok">A code is on its way to your email.</Notice>}
+        <ApiErrorNotice error={error ?? emailCode.error} />
         <Button type="submit" size="lg" className="w-full" disabled={pending || !code.trim()}>
           {pending ? "Checking…" : "Sign in"}
         </Button>

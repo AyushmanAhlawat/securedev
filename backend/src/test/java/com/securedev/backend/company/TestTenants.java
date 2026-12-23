@@ -1,5 +1,9 @@
 package com.securedev.backend.company;
 
+import com.securedev.backend.githubapp.GithubInstallation;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
+
 import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountRepository;
 import jakarta.persistence.EntityManager;
@@ -30,6 +34,18 @@ public class TestTenants {
     public <T> List<T> allRows(Class<T> entityType) {
         return entityManager.createQuery("SELECT e FROM " + entityType.getSimpleName() + " e", entityType)
                 .getResultList();
+    }
+
+    /**
+     * Feature O4: the GitHub App installation id a test's mocked GitHub returns is linked to this company (moved from
+     * the previous test's company, so ids like 1 can be reused).
+     */
+    @Transactional
+    public void linkGithubInstallation(Long companyId, Long githubInstallationId) {
+        entityManager.createQuery("DELETE FROM GithubInstallation i WHERE i.githubInstallationId = :id")
+                .setParameter("id", githubInstallationId).executeUpdate();
+        entityManager.persist(new GithubInstallation(githubInstallationId, companyId, "test-owner", null,
+                Instant.now()));
     }
 
     public UserAccount user(Long companyId, Long githubUserId, String githubLogin, String displayName) {

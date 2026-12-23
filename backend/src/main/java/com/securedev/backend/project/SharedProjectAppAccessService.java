@@ -29,10 +29,19 @@ public interface SharedProjectAppAccessService {
     boolean disableProjectForRepository(Long githubAppInstallationId, String githubRepoFullName);
 
     /**
+     * O4-B1: the repository was given back to the App (installation_repositories "added"): a project the removal had
+     * disabled (APP_ACCESS_REMOVED) becomes ACTIVE again. Suspended or active projects are left as they are.
+     */
+    boolean enableProjectForRepository(Long githubAppInstallationId, String githubRepoFullName);
+
+    /**
      * GitHub says the repository's default branch is now this one (push webhook): stores it and audits
      * PROJECT_DEFAULT_BRANCH_CHANGED. No-op if unchanged, the project is unknown, or the name is invalid.
      *
      * @return true if the stored default branch changed
      */
     boolean changeDefaultBranch(Long sharedProjectId, String githubDefaultBranchName);
+
+    /** Feature O4: has a company linked this installation? (Webhooks for any other installation are rejected.) */
+    boolean isKnownInstallation(Long githubAppInstallationId);
 }

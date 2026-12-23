@@ -55,6 +55,10 @@ public class Company {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Onboarding: the owner chose "do this later" for inviting the team. */
+    @Column(name = "team_invite_skipped_at")
+    private Instant teamInviteSkippedAt;
+
     /** Required by JPA. */
     protected Company() {
     }
@@ -65,9 +69,24 @@ public class Company {
         this.companyStatus = CompanyStatus.ACTIVE;
     }
 
+    /** Feature O2: a company created at sign-up, with its details. */
+    public Company(String name, String slug, String businessType, String country, String timeZone, String teamSize) {
+        this(name, slug);
+        this.businessType = businessType;
+        this.country = country;
+        this.timeZone = timeZone;
+        this.teamSize = teamSize;
+    }
+
     @PrePersist
     void onCreate() {
         this.createdAt = Instant.now();
+    }
+
+    public void skipTeamInvite(Instant now) {
+        if (teamInviteSkippedAt == null) {
+            this.teamInviteSkippedAt = now;
+        }
     }
 
     public boolean isActive() {
@@ -83,4 +102,5 @@ public class Company {
     public String getTeamSize() { return teamSize; }
     public CompanyStatus getCompanyStatus() { return companyStatus; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getTeamInviteSkippedAt() { return teamInviteSkippedAt; }
 }

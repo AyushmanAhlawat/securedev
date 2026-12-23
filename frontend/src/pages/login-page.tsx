@@ -20,10 +20,10 @@ export function LoginPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     const result = await run({ ...form, slug: form.slug.trim().toLowerCase(), email: form.email.trim() });
-    if (result.ok) {
-      signInTicket.keep(result.value.ticket);
-      navigate(appConfig.routes.signInVerify);
-    }
+    if (!result.ok) return;
+    signInTicket.keep(result.value.ticket);
+    // No authenticator yet: the emailed code first, then the set-up (the password alone never enrols one).
+    navigate(result.value.authenticatorSetupRequired ? appConfig.routes.signInConfirmEmail : appConfig.routes.signInVerify);
   }
 
   return (
@@ -49,7 +49,8 @@ export function LoginPage() {
           <Input id="email" type="email" autoComplete="username" required value={form.email}
                  onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </FormField>
-        <FormField id="password" label="Password">
+        <FormField id="password" label="Password"
+                   hint={<Link to={appConfig.routes.forgotPassword} className="text-action hover:underline">Forgot your password?</Link>}>
           <Input id="password" type="password" autoComplete="current-password" required value={form.password}
                  onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </FormField>

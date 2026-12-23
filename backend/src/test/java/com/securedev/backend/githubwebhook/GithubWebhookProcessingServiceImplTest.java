@@ -203,6 +203,23 @@ class GithubWebhookProcessingServiceImplTest {
         GithubWebhookDelivery addedDelivery = awaitFinishedDelivery(deliver("installation_repositories",
                 "{\"action\":\"added\",\"installation\":{\"id\":" + installationId + "}}"));
         assertEquals(GithubWebhookDeliveryStatus.IGNORED, addedDelivery.getStatus());
+
+        // O4-B1: given back to the App → the removed project is ACTIVE again; others are left as they are.
+        String addedRepositoriesBody = """
+                {"action":"added","installation":{"id":%d},
+                 "repositories_added":[{"id":1,"full_name":"%s"},{"id":3,"full_name":"%s"}],
+                 "repositories_removed":[]}
+                """.formatted(installationId, removedProject.getGithubRepoFullName(),
+                keptProject.getGithubRepoFullName());
+        GithubWebhookDelivery reAddedDelivery =
+                awaitFinishedDelivery(deliver("installation_repositories", addedRepositoriesBody));
+        assertEquals(GithubWebhookDeliveryStatus.PROCESSED, reAddedDelivery.getStatus());
+        assertEquals(SharedProjectStatus.ACTIVE, statusOf(removedProject));
+        assertEquals(SharedProjectStatus.ACTIVE, statusOf(keptProject));
+        assertEquals(removedProject.getGithubRepoFullName() + ": ACTIVE (repository added to App)",
+                singleAuditEvent(removedProject, AuditEventType.PROJECT_ENABLED).getAuditTargetDescription());
+        assertTrue(projectAuditEvents(keptProject).stream()
+                .noneMatch(audit -> audit.getAuditEventType() == AuditEventType.PROJECT_ENABLED));
     }
 
     @Test
@@ -225,11 +242,46 @@ class GithubWebhookProcessingServiceImplTest {
         assertTrue(tokenRejectedDelivery.getProcessedAt() != null);
     }
 
+    @Test
+    void anInstallationNoCompanyLinkedIsRejectedWithASystemAudit() {
+        long unknownInstallationId = newInstallationId();
+        GithubWebhookDelivery delivery = awaitFinishedDelivery(deliver("installation",
+                installationBody("deleted", unknownInstallationId)));
+
+        assertEquals(GithubWebhookDeliveryStatus.IGNORED, delivery.getStatus());
+        assertEquals("installation not linked to any company", delivery.getFailureReason());
+        List<AuditEvent> systemAudits = testTenants.allRows(AuditEvent.class).stream()
+                .filter(auditEvent -> auditEvent.getAuditEventType() == AuditEventType.GITHUB_WEBHOOK_UNKNOWN_INSTALLATION
+                        && ("installation #" + unknownInstallationId + ", installation")
+                        .equals(auditEvent.getAuditTargetDescription()))
+                .toList();
+        assertEquals(1, systemAudits.size());
+        assertNull(systemAudits.getFirst().getActorUserAccountId());
+    }
+
+    @Test
+    void theInstallationNamesItsCompanyAndOtherCompaniesProjectsAreNeverTouched() {
+        SharedProject ownProject = createProject("own-" + uniqueSuffix, installationId);
+        Long otherCompanyId = testTenants.newCompanyId();
+        UserAccount otherOwner = testTenants.user(otherCompanyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
+                "g-other-" + uniqueSuffix, null);
+        SharedProject foreignProject = new SharedProject(REPO_OWNER, "foreign-" + uniqueSuffix, "main", otherOwner);
+        foreignProject.setGithubAppInstallationId(installationId); // same id, but the installation is not theirs
+        foreignProject = sharedProjectRepository.save(foreignProject);
+
+        awaitFinishedDelivery(deliver("installation", installationBody("suspend", installationId)));
+
+        assertEquals(SharedProjectStatus.APP_SUSPENDED, statusOf(ownProject));
+        assertEquals(SharedProjectStatus.ACTIVE, sharedProjectRepository.findByCompanyIdAndSharedProjectId(otherCompanyId,
+                foreignProject.getSharedProjectId()).orElseThrow().getSharedProjectStatus());
+    }
+
     // ---------- helpers ----------
 
     private SharedProject createProject(String githubRepoName, long githubAppInstallationId) {
         SharedProject sharedProject = new SharedProject(REPO_OWNER, githubRepoName, "main", ownerUserAccount);
         sharedProject.setGithubAppInstallationId(githubAppInstallationId);
+        testTenants.linkGithubInstallation(companyId, githubAppInstallationId);
         return sharedProjectRepository.save(sharedProject);
     }
 

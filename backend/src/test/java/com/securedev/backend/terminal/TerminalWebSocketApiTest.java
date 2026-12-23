@@ -123,8 +123,16 @@ class TerminalWebSocketApiTest {
 
     @Test
     void ticketRouteGives201NoStoreTicket() throws Exception {
+        // Like the frontend: the XSRF-TOKEN cookie, echoed in the X-XSRF-TOKEN header (CSRF is on for every write).
+        HttpResponse<Void> tokenResponse = httpClient.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + serverPort + "/api/v1/auth/csrf")).build(),
+                HttpResponse.BodyHandlers.discarding());
+        String xsrfToken = tokenResponse.headers().allValues("Set-Cookie").stream()
+                .filter(cookie -> cookie.startsWith("XSRF-TOKEN=")).findFirst().orElseThrow()
+                .split(";")[0].substring("XSRF-TOKEN=".length());
         HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(
                         URI.create("http://localhost:" + serverPort + "/api/v1/workspaces/" + workspaceId + "/terminal-sessions"))
+                .header("Cookie", "XSRF-TOKEN=" + xsrfToken).header("X-XSRF-TOKEN", xsrfToken)
                 .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
 
         assertEquals(201, response.statusCode());

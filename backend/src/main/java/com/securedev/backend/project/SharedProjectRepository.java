@@ -17,6 +17,7 @@ public interface SharedProjectRepository extends TenantRepository<SharedProject,
     Optional<SharedProject> findByCompanyIdAndGithubRepoOwnerIgnoreCaseAndGithubRepoNameIgnoreCase(
             Long companyId, String githubRepoOwner, String githubRepoName);
 
-    @AllCompanies("GitHub webhooks: the installation says which projects an event is for (per company from O4)")
-    List<SharedProject> findAllByGithubAppInstallationId(Long githubAppInstallationId);
+    List<SharedProject> findAllByCompanyIdAndGithubAppInstallationId(Long companyId, Long githubAppInstallationId);
+
+    long countByCompanyId(Long companyId);
 }

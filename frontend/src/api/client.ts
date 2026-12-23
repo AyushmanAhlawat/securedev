@@ -8,8 +8,6 @@ export class ApiError extends Error {
   readonly status: number;
   readonly error: string;
   readonly path?: string;
-  /** SecureDev's own errors always carry a message; Spring Security's built-in rejections do not. */
-  readonly fromSecureDev: boolean;
 
   constructor(status: number, body: ApiErrorBody | null, fallbackMessage: string) {
     super(body?.message || fallbackMessage);
@@ -17,13 +15,8 @@ export class ApiError extends Error {
     this.status = status;
     this.error = body?.error ?? "";
     this.path = body?.path;
-    this.fromSecureDev = Boolean(body?.message);
   }
 
-  /** The endpoint does not exist (yet): e.g. the O2 sign-in API before the backend ships it. */
-  get isNotAvailable() {
-    return this.status === 404 || this.status === 405 || this.status === 501;
-  }
 }
 
 /** The backend could not be reached at all (server down, proxy error). */
@@ -38,10 +31,18 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const XSRF_COOKIE = "XSRF-TOKEN";
 const XSRF_HEADER = "X-XSRF-TOKEN";
 
-/** Spring's cookie-to-header CSRF (turned on in O2): the readable XSRF-TOKEN cookie, echoed on writes. */
+/** Spring's cookie-to-header CSRF: the readable XSRF-TOKEN cookie, echoed on writes. */
 function xsrfToken(): string | undefined {
   const cookie = document.cookie.split("; ").find((entry) => entry.startsWith(`${XSRF_COOKIE}=`));
   return cookie ? decodeURIComponent(cookie.slice(XSRF_COOKIE.length + 1)) : undefined;
+}
+
+/** Before the first write of a visit: one GET makes the backend set the XSRF-TOKEN cookie. */
+async function ensureXsrfToken(): Promise<string | undefined> {
+  const existing = xsrfToken();
+  if (existing) return existing;
+  await fetch("/api/v1/auth/csrf", { credentials: "include" }).catch(() => undefined);
+  return xsrfToken();
 }
 
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
@@ -49,7 +50,7 @@ type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 export async function apiRequest<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const token = UNSAFE_METHODS.has(method) ? xsrfToken() : undefined;
+  const token = UNSAFE_METHODS.has(method) ? await ensureXsrfToken() : undefined;
   if (token) headers[XSRF_HEADER] = token;
 
   let response: Response;

@@ -29,6 +29,8 @@
 	<properties>
 		<java.version>21</java.version>
 		<docker-java.version>3.5.1</docker-java.version>
+		<!-- The test gate builds into its own folder (-Dsecuredev.build.dir=target-gate), never under a running backend. -->
+		<securedev.build.dir>${project.basedir}/target</securedev.build.dir>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -74,6 +76,16 @@
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-mysql</artifactId>
+		</dependency>
+		<!-- Feature O2: email (OTP codes, reset links, notices) and Argon2id password hashes -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.bouncycastle</groupId>
+			<artifactId>bcprov-jdk18on</artifactId>
+			<version>1.84</version>
 		</dependency>
 		<dependency>
 			<groupId>com.mysql</groupId>
@@ -131,6 +143,7 @@
 	</dependencies>
 
 	<build>
+		<directory>${securedev.build.dir}</directory>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

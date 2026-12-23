@@ -11,10 +11,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class SessionCurrentUserProvider implements CurrentUserProvider {
 
-    /** Session key; prefixed so it never clashes with other attributes. */
-    private static final String SESSION_USER_ACCOUNT_ID_KEY = "securedev.userAccountId";
+    /** Session key; prefixed so it never clashes with other attributes. Written only by UserSessionService. */
+    public static final String SESSION_USER_ACCOUNT_ID_KEY = "securedev.userAccountId";
     /** Feature O1: the company chosen at sign-in; a session without it is not signed in. */
-    private static final String SESSION_COMPANY_ID_KEY = "securedev.companyId";
+    public static final String SESSION_COMPANY_ID_KEY = "securedev.companyId";
 
     private final UserAccountService userAccountService;
 
@@ -44,15 +44,6 @@ public class SessionCurrentUserProvider implements CurrentUserProvider {
     @Override
     public UserAccount getCurrentUserAccount() {
         return userAccountService.getUserAccountById(getCurrentCompanyId(), getCurrentUserAccountId());
-    }
-
-    @Override
-    public void signInCurrentUser(Long userAccountId, Long companyId) {
-        HttpServletRequest httpRequest = currentHttpRequest();
-        httpRequest.getSession(true);       // make sure a session exists
-        httpRequest.changeSessionId();      // new id after login: blocks session-fixation attacks
-        httpRequest.getSession().setAttribute(SESSION_USER_ACCOUNT_ID_KEY, userAccountId);
-        httpRequest.getSession().setAttribute(SESSION_COMPANY_ID_KEY, companyId);
     }
 
     /** The HTTP request being handled right now (works in any Spring bean). */

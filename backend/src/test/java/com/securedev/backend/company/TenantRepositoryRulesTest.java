@@ -29,8 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TenantRepositoryRulesTest {
 
     private static final String BASE_PACKAGE = "com.securedev.backend";
-    /** Not tenant data: the tenants themselves, and the toolchain store shared by every company. */
-    private static final Set<String> NON_TENANT_ENTITIES = Set.of("Company", "ToolchainInstall");
+    /**
+     * Not tenant data: the tenants themselves, the toolchain store shared by every company, and a sign-up before its
+     * company exists (found only through the signer's own session).
+     */
+    private static final Set<String> NON_TENANT_ENTITIES = Set.of("Company", "ToolchainInstall", "AccountSignup");
     private static final Set<String> TENANT_REPOSITORY_BASE_METHODS = Arrays.stream(TenantRepository.class.getMethods())
             .map(Method::getName).collect(java.util.stream.Collectors.toSet());
 

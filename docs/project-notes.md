@@ -6,8 +6,24 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Architecture decisions (current)
 - Backend: Spring Boot 4.1 / Java 21 / Maven, package `com.securedev.backend`, MySQL `secureDev` (Hibernate
   schema by Flyway since O1, Hibernate `ddl-auto=validate`), H2 in tests (Flyway migrations). Virtual threads on.
-- Sign-in with GitHub OAuth until O2 (linked accounts only; the session holds user + company); repo access through the GitHub App (installation
+- Sign-in (O2): company short name + email + password (Argon2id) → authenticator code (TOTP, secret AES-GCM with
+  SECUREDEV_TOTP_KEY) or a backup (email code, recovery code) → server-side session `SDSESSION` (row per browser,
+  idle 8 h, absolute 7 d, checked every request); CSRF on (XSRF-TOKEN cookie → X-XSRF-TOKEN); CORS frontend origin only.
+  Legacy GitHub sign-in stays for pre-O accounts until O3; repo access through the GitHub App (installation
   tokens, never stored); GitHub is only called by the server.
+- Onboarding gate (O4 Step A): a company sees project data only after it linked a GitHub App installation
+  (`github_installations`, one company per installation id) and has ≥1 project. `GET /api/v1/me` gives
+  `onboarding.nextStep`; `OnboardingGate` answers 403 ONBOARDING_INCOMPLETE on project/workspace/notification/activity
+  routes; the frontend's one `SignedInGate` redirects every signed-in URL. Connect GitHub = option A of
+  `docs/github-connect-analysis.md`: authorize the App first, user token only in server memory (≤15 min, per sign-in
+  session), the page polls the installations, the owner picks one (personal account they own or an org they own,
+  O4-G1), re-checked, linked, token discarded. Webhooks find their company via the installation and never link.
+- GitHub App settings that matter: the App must be **public** for other accounts to install it (GitHub shows 404
+  otherwise; App settings → Advanced → Make public); organization permission **Members: read-only** is required
+  for the org-owner check (O4-G1); user authorization during installation OFF; Setup URL = the frontend's
+  `/onboarding/github/done?result=installed` with "Redirect on update".
+- Builds: the test gate and every Claude build use `-Dsecuredev.build.dir=target-gate`; `target/` belongs to the
+  running dev backend.
 - One bare mirror per project; each workspace is a work tree WITHOUT `.git` (git data in a separate store); folder
   members get a sparse checkout of their shared folder; root build files are read-only for folder members.
 - All file paths go through `WorkspacePathResolver` (no escape, hidden `.git`/`node_modules`, member scope, no
@@ -59,6 +75,9 @@ No history, logs or test output here. Keep under ~150 lines.
     pause around host git. Checkpoint 3 approved; Part 3 rename/delete paused for Feature O.
 - **O1** Flyway, companies, tenant scoping, company folders, Docker labels — done and live (`5102224`; O1-B1..B3 fixed).
 - **Frontend Part 3** React 19 + Vite + Tailwind v4 import, API module, auth pages on the O2 contract — done (`d0bfe15`).
+- **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
+  deferred to O5.
+- **O4 Step A** Onboarding gate, Connect GitHub, choose repositories (V5), mock data removed — checkpoint pending.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -66,7 +85,7 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Open gaps / decisions
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
-- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies); G-O4 rename still open.
+- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations); G-O4 rename still open.
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).
 - **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.

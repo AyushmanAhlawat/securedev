@@ -26,6 +26,4 @@ public interface CurrentUserProvider {
      */
     Long getCurrentCompanyId();
 
-    /** Called once after a successful sign-in to remember the user and their company in this session. */
-    void signInCurrentUser(Long userAccountId, Long companyId);
 }

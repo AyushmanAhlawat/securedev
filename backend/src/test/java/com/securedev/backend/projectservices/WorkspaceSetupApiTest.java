@@ -107,6 +107,7 @@ class WorkspaceSetupApiTest {
         otherMemberUserAccount = registerUser("sl-other-" + uniqueSuffix);
         strangerUserAccount = registerUser("sl-stranger-" + uniqueSuffix);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
+        testTenants.linkGithubInstallation(companyId, 1L);
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString())).thenReturn("admin");
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(any(), anyString())).thenReturn("test-token");

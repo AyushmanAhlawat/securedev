@@ -11,10 +11,24 @@ export const appConfig = {
   routes: {
     signIn: "/login",
     signInVerify: "/login/verify",
+    signInConfirmEmail: "/login/confirm-email",
     signUp: "/signup",
     verifyEmail: "/signup/verify-email",
     companyDetails: "/signup/company",
     authenticator: "/signup/authenticator",
+    forgotPassword: "/forgot-password",
+    resetPassword: "/reset-password",
     home: "/home",
+    onboardingGithub: "/onboarding/github",
+    onboardingGithubDone: "/onboarding/github/done",
+    onboardingRepositories: "/onboarding/repositories",
+    onboardingInvite: "/onboarding/invite",
+    onboardingPending: "/onboarding/pending",
+    onboardingPrefix: "/onboarding",
+    workspace: "/workspace",
   },
+  /** The permission that may connect GitHub and choose repositories (until O3: company owners). */
+  githubManagePermission: "github.manage",
+  /** The GitHub window of "Connect GitHub", and how often the page asks the server while it waits. */
+  githubPopup: { width: 1000, height: 800, pollIntervalMs: 3000 },
 } as const;

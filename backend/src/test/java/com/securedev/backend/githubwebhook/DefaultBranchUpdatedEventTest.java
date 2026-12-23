@@ -120,6 +120,7 @@ class DefaultBranchUpdatedEventTest {
         installationId = ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE);
         SharedProject newProject = new SharedProject(REPO_OWNER, "k-app-" + uniqueSuffix, "main", ownerUserAccount);
         newProject.setGithubAppInstallationId(installationId);
+        testTenants.linkGithubInstallation(companyId, installationId);
         sharedProject = sharedProjectRepository.save(newProject);
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(anyLong(), anyString())).thenReturn("test-token");
         when(repositoryMirrorService.refreshRepositoryMirror(any(), anyString(), anyString())).thenReturn(true);

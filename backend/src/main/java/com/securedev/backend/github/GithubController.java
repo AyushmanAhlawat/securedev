@@ -1,5 +1,10 @@
 package com.securedev.backend.github;
 
+import java.util.Optional;
+
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import com.securedev.backend.onboarding.GithubConnectService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -7,7 +12,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.securedev.backend.github.dto.GithubUserProfile;
-import com.securedev.backend.user.CurrentUserProvider;
+import com.securedev.backend.auth.SignInMethod;
+import com.securedev.backend.auth.UserSessionService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountService;
 import com.securedev.backend.audit.AuditEventType;
@@ -19,18 +26,21 @@ public class GithubController {
 
     private final GithubOAuthService githubOAuthService;
     private final UserAccountService userAccountService;
-    private final CurrentUserProvider currentUserProvider;
+    private final UserSessionService userSessionService;
     private final AuditService auditService;
+    private final GithubConnectService githubConnectService;
 
     public GithubController(
             GithubOAuthService githubOAuthService,
             UserAccountService userAccountService,
-            CurrentUserProvider currentUserProvider,
+            UserSessionService userSessionService,
             AuditService auditService
-    ) {
+    ,
+                            GithubConnectService githubConnectService) {
+        this.githubConnectService = githubConnectService;
         this.githubOAuthService = githubOAuthService;
         this.userAccountService = userAccountService;
-        this.currentUserProvider = currentUserProvider;
+        this.userSessionService = userSessionService;
         this.auditService = auditService;
     }
 
@@ -48,8 +58,31 @@ public class GithubController {
 
     @GetMapping("/callback")
     public ResponseEntity<String> callback(
-            @RequestParam("code") String code
+            @RequestParam(value = "code", required = false) String code,
+            @RequestParam(value = "state", required = false) String state,
+            @RequestParam(value = "error", required = false) String githubError,
+            @RequestParam(value = "installation_id", required = false) Long installationId,
+            @RequestParam(value = "setup_action", required = false) String setupAction,
+            HttpServletRequest httpServletRequest
     ) {
+        // Feature O4: GitHub's authorize page for "Connect GitHub" comes back with our signed state. Authorized →
+        // the GitHub window goes on to GitHub's install page; refused → a page that only learns a result code.
+        if (state != null) {
+            Optional<GithubConnectService.ConnectResult> refusal = githubConnectService.completeAuthorization(
+                    state, code, githubError, httpServletRequest);
+            return ResponseEntity.status(302).header("Location", refusal
+                    .map(githubConnectService::callbackPageUrl)
+                    .orElseGet(githubConnectService::installUrl)).build();
+        }
+        // An install or settings change that GitHub sent here (older App settings): nothing is trusted from it,
+        // the onboarding page just checks again.
+        if (installationId != null || setupAction != null) {
+            return ResponseEntity.status(302).header("Location",
+                    githubConnectService.callbackPageUrl(GithubConnectService.ConnectResult.INSTALLED)).build();
+        }
+        if (code == null || code.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The GitHub sign-in did not finish");
+        }
 
         // Identify WHO signed in (the OAuth token is used once and discarded), then remember them in their own session.
         GithubUserProfile githubUserProfile =
@@ -61,8 +94,8 @@ public class GithubController {
                 githubUserProfile.name()
         );
 
-        currentUserProvider.signInCurrentUser(signedInUserAccount.getUserAccountId(),
-                signedInUserAccount.getCompanyId());
+        // Until O3: the same server-side session (SDSESSION) as a password sign-in.
+        userSessionService.start(signedInUserAccount, SignInMethod.GITHUB_LEGACY, httpServletRequest);
 
         auditService.recordAuditEvent(AuditEventType.USER_SIGNED_IN,
                 signedInUserAccount.getUserAccountId(), null, signedInUserAccount.getGithubLogin());

@@ -37,6 +37,8 @@ import java.util.regex.Pattern;
 @Service
 public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessingService {
 
+    static final String UNKNOWN_INSTALLATION = "installation not linked to any company";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(GithubWebhookProcessingServiceImpl.class);
 
     /** Only well-formed values from the payload are stored on the delivery row. */
@@ -128,6 +130,9 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
         String githubRepoFullName = safeRepoFullNameOf(githubPushEventPayload.repository());
         if (installationId == null || githubRepoFullName == null) {
             return DeliveryOutcome.ignored("missing repository or installation", null, installationId, githubRepoFullName);
+        }
+        if (isUnknownInstallation(installationId, "push")) {
+            return DeliveryOutcome.ignored(UNKNOWN_INSTALLATION, null, installationId, githubRepoFullName);
         }
         Optional<GithubLinkedProject> linkedProject =
                 sharedProjectAppAccessService.findActiveProjectForRepository(installationId, githubRepoFullName);
@@ -236,6 +241,9 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
         if (installationId == null || action == null) {
             return DeliveryOutcome.ignored("missing installation or action", action, installationId, null);
         }
+        if (isUnknownInstallation(installationId, "installation")) {
+            return DeliveryOutcome.ignored(UNKNOWN_INSTALLATION, action, installationId, null);
+        }
         int changedProjectCount = switch (action) {
             case "deleted" -> sharedProjectAppAccessService.disableProjectsForInstallation(
                     installationId, SharedProjectStatus.APP_ACCESS_REMOVED);
@@ -251,17 +259,24 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
             GithubInstallationRepositoriesEventPayload githubInstallationRepositoriesEventPayload) {
         String action = safeActionOf(githubInstallationRepositoriesEventPayload.action());
         Long installationId = installationIdOf(githubInstallationRepositoriesEventPayload.installation());
-        if (installationId == null || !"removed".equals(action)) {
+        boolean removed = "removed".equals(action);
+        if (installationId == null || !(removed || "added".equals(action))) {
             return DeliveryOutcome.ignored("action not handled", action, installationId, null);
         }
-        List<GithubWebhookRepository> removedRepositories =
-                Objects.requireNonNullElse(githubInstallationRepositoriesEventPayload.repositoriesRemoved(), List.of());
+        if (isUnknownInstallation(installationId, "installation_repositories")) {
+            return DeliveryOutcome.ignored(UNKNOWN_INSTALLATION, action, installationId, null);
+        }
+        // O4-B1: a repository given back to the App re-enables its project (only one the removal had disabled).
+        List<GithubWebhookRepository> changedRepositories = Objects.requireNonNullElse(removed
+                ? githubInstallationRepositoriesEventPayload.repositoriesRemoved()
+                : githubInstallationRepositoriesEventPayload.repositoriesAdded(), List.of());
         int changedProjectCount = 0;
         String singleRepoFullName = null;
-        for (GithubWebhookRepository removedRepository : removedRepositories) {
-            String githubRepoFullName = safeRepoFullNameOf(removedRepository);
-            if (githubRepoFullName != null
-                    && sharedProjectAppAccessService.disableProjectForRepository(installationId, githubRepoFullName)) {
+        for (GithubWebhookRepository changedRepository : changedRepositories) {
+            String githubRepoFullName = safeRepoFullNameOf(changedRepository);
+            if (githubRepoFullName != null && (removed
+                    ? sharedProjectAppAccessService.disableProjectForRepository(installationId, githubRepoFullName)
+                    : sharedProjectAppAccessService.enableProjectForRepository(installationId, githubRepoFullName))) {
                 changedProjectCount++;
                 singleRepoFullName = githubRepoFullName;
             }
@@ -309,6 +324,16 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
             return "mirror refresh failed";
         }
         return "could not process the delivery";
+    }
+
+    /** Feature O4: an installation no company linked is rejected and recorded as a system audit. */
+    private boolean isUnknownInstallation(Long installationId, String eventType) {
+        if (sharedProjectAppAccessService.isKnownInstallation(installationId)) {
+            return false;
+        }
+        auditService.recordSystemAuditEvent(AuditEventType.GITHUB_WEBHOOK_UNKNOWN_INSTALLATION,
+                "installation #" + installationId + ", " + eventType);
+        return true;
     }
 
     private static Long installationIdOf(GithubWebhookInstallation githubWebhookInstallation) {

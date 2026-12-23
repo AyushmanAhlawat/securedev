@@ -78,6 +78,7 @@ class ProjectSharingApiTest {
         strangerUserAccountId = testTenants.user(companyId, 9003L, "test-stranger", null).getUserAccountId();
 
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
+        testTenants.linkGithubInstallation(companyId, 1L);
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(any(), anyString())).thenReturn("test-token");
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString()))
@@ -255,6 +256,7 @@ class ProjectSharingApiTest {
     @Test
     void connectSavesInstallationIdWhenInstalledAndAdmin() throws Exception {
         when(githubAppClient.findRepositoryInstallationId("test-owner", "demo-repo")).thenReturn(Optional.of(4242L));
+        testTenants.linkGithubInstallation(companyId, 4242L);
         signInAs(ownerUserAccountId);
         String responseBody = mockMvc.perform(post("/api/v1/projects")
                         .contentType(MediaType.APPLICATION_JSON)

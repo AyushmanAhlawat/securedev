@@ -72,6 +72,18 @@ class SchemaMigrationTest {
         assertEquals(List.of("INVITED", "INVITED"), jdbc.queryForList(
                 "SELECT user_status FROM user_accounts ORDER BY user_account_id", String.class));
         assertEquals(List.of(1), jdbc.queryForList("SELECT attempt_number FROM workspace_setup_runs", Integer.class));
+        // V4: whoever owns a project owns the company it moved into; the others are members; no one has a password.
+        assertEquals(List.of("OWNER", "MEMBER"), jdbc.queryForList(
+                "SELECT company_role FROM user_accounts ORDER BY user_account_id", String.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_accounts WHERE password_hash IS NOT NULL "
+                + "OR totp_secret_encrypted IS NOT NULL OR failed_login_count <> 0", Integer.class));
+
+        // V5: the installation already in use belongs to DM Infotech, so it passes the onboarding gate.
+        assertEquals(List.of("77|" + companyId + "|acme|ACTIVE"), jdbc.queryForList("SELECT CONCAT("
+                + "github_installation_id, '|', company_id, '|', account_login, '|', installation_status) "
+                + "FROM github_installations", String.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM companies WHERE team_invite_skipped_at IS NOT NULL",
+                Integer.class));
 
         // Unique per company: the same email in another company is a separate account; twice in one company is not.
         jdbc.update("INSERT INTO companies (name, slug, company_status, created_at) "
@@ -91,6 +103,13 @@ class SchemaMigrationTest {
                 + "owner_user_account_id, company_id, shared_project_status) "
                 + "VALUES (CURRENT_TIMESTAMP, 'main', 'demo', 'acme', ?, ?, 'ACTIVE')",
                 otherUserId, otherCompanyId);
+        // An installation belongs to one company only.
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO github_installations (github_installation_id, "
+                + "company_id, account_login, installation_status, linked_at) VALUES (77, ?, 'acme', 'ACTIVE', "
+                + "CURRENT_TIMESTAMP)", otherCompanyId));
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO github_installations (github_installation_id, "
+                + "company_id, account_login, installation_status, linked_at) VALUES (78, ?, 'acme', 'GONE', "
+                + "CURRENT_TIMESTAMP)", otherCompanyId));
         // RESTRICT: a company with data, a user with a workspace cannot vanish. CASCADE: a project's settings go with it.
         assertThrows(Exception.class, () -> jdbc.update("DELETE FROM companies WHERE company_id = ?", companyId));
         assertThrows(Exception.class, () -> jdbc.update("DELETE FROM user_accounts WHERE user_account_id = 2"));

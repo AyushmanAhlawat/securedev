@@ -176,6 +176,7 @@ class WorkspaceChangeApiTest {
         signInAs(ownerUserAccount);
 
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
+        testTenants.linkGithubInstallation(companyId, 1L);
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("admin");
@@ -391,6 +392,7 @@ class WorkspaceChangeApiTest {
         // The owner reconnects (App reinstalled → new installation id): same project, ACTIVE again.
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(2L));
+        testTenants.linkGithubInstallation(companyId, 2L);
         mockMvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"githubRepoOwner\":\"" + GITHUB_REPO_OWNER + "\",\"githubRepoName\":\""
                                 + githubRepoName + "\"}"))

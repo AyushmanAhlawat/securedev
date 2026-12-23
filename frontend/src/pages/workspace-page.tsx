@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { SquareTerminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { appConfig } from "@/config";
 
 /**
  * Placeholder. The workspace (IDE) screen keeps its existing design
@@ -18,7 +19,7 @@ export function WorkspacePage() {
           The IDE screen keeps its current design and will be built here with Monaco and xterm.js.
         </p>
         <Button asChild variant="outline" className="mt-6">
-          <Link to="/home">Back to home</Link>
+          <Link to={appConfig.routes.home}>Back to home</Link>
         </Button>
       </div>
     </main>

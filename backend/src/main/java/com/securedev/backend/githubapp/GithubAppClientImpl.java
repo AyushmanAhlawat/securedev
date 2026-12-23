@@ -2,6 +2,8 @@ package com.securedev.backend.githubapp;
 
 import com.securedev.backend.githubapp.dto.GithubAppInstallationResponse;
 import com.securedev.backend.githubapp.dto.GithubAppInstallationToken;
+import com.securedev.backend.githubapp.dto.GithubInstallationRepositoriesPage;
+import com.securedev.backend.githubapp.dto.GithubAccessibleRepository;
 import com.securedev.backend.githubapp.dto.GithubPullRequestResponse;
 import com.securedev.backend.githubapp.dto.GithubRepositoryPermissionResponse;
 import com.securedev.backend.githubapp.dto.GithubRepositoryResponse;
@@ -17,6 +19,8 @@ import java.util.Optional;
 
 @Service
 public class GithubAppClientImpl implements GithubAppClient {
+
+    private static final int MAX_REPOSITORY_PAGES = 10;
 
     private static final String GITHUB_API_BASE_URL = "https://api.github.com";
     private static final String GITHUB_JSON_MEDIA_TYPE = "application/vnd.github+json";
@@ -83,6 +87,36 @@ public class GithubAppClientImpl implements GithubAppClient {
                 .body(pullRequestRequestBody)
                 .retrieve()
                 .body(GithubPullRequestResponse.class);
+    }
+
+    @Override
+    public List<GithubAccessibleRepository> listInstallationRepositories(Long installationId) {
+        GithubAppInstallationToken metadataToken = githubAppRestClient.post()
+                .uri("/app/installations/{installationId}/access_tokens", installationId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + githubAppJwtSigner.createGithubAppJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("permissions", Map.of("metadata", "read")))
+                .retrieve()
+                .body(GithubAppInstallationToken.class);
+        List<GithubAccessibleRepository> repositories = new java.util.ArrayList<>();
+        for (int page = 1; page <= MAX_REPOSITORY_PAGES; page++) {
+            GithubInstallationRepositoriesPage repositoriesPage = githubAppRestClient.get()
+                    .uri("/installation/repositories?per_page=100&page={page}", page)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + metadataToken.token())
+                    .retrieve()
+                    .body(GithubInstallationRepositoriesPage.class);
+            if (repositoriesPage == null || repositoriesPage.repositories() == null
+                    || repositoriesPage.repositories().isEmpty()) {
+                break;
+            }
+            repositoriesPage.repositories().forEach(repository -> repositories.add(new GithubAccessibleRepository(
+                    repository.owner().login(), repository.name(), repository.defaultBranch(),
+                    repository.privateRepository())));
+            if (repositories.size() >= repositoriesPage.totalCount()) {
+                break;
+            }
+        }
+        return repositories;
     }
 
     /** Limit the token to ONE repo and only the permissions this use needs. */

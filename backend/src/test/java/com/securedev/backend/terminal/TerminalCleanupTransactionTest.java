@@ -157,6 +157,7 @@ class TerminalCleanupTransactionTest {
                 "ct-owner-" + uniqueSuffix, null);
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(ownerUserAccount.getUserAccountId());
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(77L));
+        testTenants.linkGithubInstallation(companyId, 77L);
         when(githubAppClient.getRepositoryDefaultBranch(anyString(), anyString(), any())).thenReturn("main");
         when(githubAppClient.getUserRepositoryPermission(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("admin");

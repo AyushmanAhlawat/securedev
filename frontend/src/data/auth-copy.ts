@@ -8,14 +8,13 @@ export const AUTH_POINTS = [
 ];
 
 export const AUTH_MESSAGES = {
-  upgradingTitle: "Sign-in is being upgraded",
-  upgrading:
-    "Company accounts with an authenticator app are on their way. Until then, use the GitHub sign-in your team uses today.",
   unreachable: "SecureDev could not be reached. Check your connection and try again.",
   ticketMissing: "Your sign-in step expired. Please sign in again.",
   checkingSession: "Checking your session…",
   legacyGithub: "Continue with GitHub (legacy)",
-  legacyGithubHint: "For teams already on SecureDev, until the new sign-in is live.",
+  legacyGithubHint: "For accounts from before company sign-in, until your invite link arrives.",
+  resetSent: "If that company and email have an account, a reset link is on its way. It works once, for 30 minutes.",
+  resetDone: "Your password is changed and every session was signed out. Sign in again (your authenticator is still needed).",
 };
 
 export const MFA_METHODS = [

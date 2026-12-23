@@ -16,8 +16,10 @@
 |---|---|---|
 | `backend/.api-test-session` | AyushmanAhlawat | Project OWNER |
 | `backend/.api-test-session-member` | secureDevUser1 | Invited MEMBER |
-- Ayushman signs in via `http://localhost:8080/api/v1/github/connect`
-  in the browser and saves `JSESSIONID=<value>` into these files.
+- Ayushman signs in in the browser and saves the session cookie as `SDSESSION=<value>` into these files
+  (until O3: `http://localhost:8080/api/v1/github/connect`; then company sign-in with password + authenticator).
+- Since O2 every write (POST/PUT/DELETE) needs CSRF: first `GET /api/v1/auth/csrf` to get the `XSRF-TOKEN` cookie,
+  then send it as cookie AND as header `X-XSRF-TOKEN` (never print it).
 - Do NOT try to sign in to GitHub yourself or use any other account.
 - If a call returns 401, stop and ask Ayushman to refresh the session file.
 

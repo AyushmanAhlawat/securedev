@@ -89,5 +89,52 @@ public enum AuditEventType {
     /** A preview was closed. Target: "ws: port N, R requests, B bytes (fixed reason)" (counts only). */
     PREVIEW_CLOSED,
     /** One preview served more than the configured volume in the window. Target: "ws: port N, X MB in M min". */
-    PREVIEW_HIGH_VOLUME
+    PREVIEW_HIGH_VOLUME,
+
+    // ---------- Feature O2: accounts and sign-in (counts, methods, ids only: never passwords, codes or tokens) ----
+    /** A sign-up was started (system event: no company yet). Target: "signup #id". */
+    SIGNUP_STARTED,
+    /** A sign-up's email was verified (system event). Target: "signup #id". */
+    SIGNUP_EMAIL_VERIFIED,
+    /** A company was created by its signer (the first OWNER). Target: the company's short name. */
+    COMPANY_CREATED,
+    /** An authenticator app was confirmed for the actor. */
+    TOTP_ENROLLED,
+    /** Password and second step done. Target: "method: totp | email code | recovery code". */
+    LOGIN_SUCCEEDED,
+    /** A sign-in failed. Target: the step that failed ("password", "code"), never what was typed. */
+    LOGIN_FAILED,
+    /** Too many failed sign-ins: the account is locked for a while. */
+    ACCOUNT_LOCKED,
+    /** A backup email code was sent for sign-in (the user is told by email when one is used). */
+    LOGIN_EMAIL_CODE_SENT,
+    /**
+     * O2-G2: a password-checked account without an authenticator proved its email address with a code; only now may
+     * it set one up.
+     */
+    ENROLMENT_EMAIL_CODE_USED,
+    /** A backup email code was used to sign in. */
+    BACKUP_EMAIL_CODE_USED,
+    /** A recovery code was used to sign in. Target: "N left". */
+    RECOVERY_CODE_USED,
+    /** A password-reset link was emailed. */
+    PASSWORD_RESET_REQUESTED,
+    /** The password was changed with a reset link (all sessions are ended). */
+    PASSWORD_RESET,
+    /** Sessions were ended (sign out elsewhere, reset). Target: "N session(s)". */
+    SESSIONS_REVOKED,
+
+    // ---------- Feature O4: GitHub per company, onboarding ----------
+    /** The owner started "Connect GitHub" (opened GitHub's authorize page). */
+    GITHUB_CONNECT_STARTED,
+    /** GitHub's authorize page came back for the pending connect. Target: "GitHub user <login>". */
+    GITHUB_CONNECT_AUTHORIZED,
+    /** A GitHub App installation was linked to the company. Target: "installation #id (account)". */
+    GITHUB_INSTALLATION_LINKED,
+    /** Connect GitHub was refused. Target: "<callback|choose>: <fixed reason>" (GitHub's error category at most). */
+    GITHUB_INSTALLATION_REFUSED,
+    /** A webhook named an installation no company has linked (system event). Target: "installation #id, event". */
+    GITHUB_WEBHOOK_UNKNOWN_INSTALLATION,
+    /** The owner chose "do this later" for inviting the team. */
+    ONBOARDING_INVITE_SKIPPED
 }

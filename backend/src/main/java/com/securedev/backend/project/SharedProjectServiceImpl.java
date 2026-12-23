@@ -1,5 +1,7 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.githubapp.GithubInstallationStatus;
+import com.securedev.backend.githubapp.GithubInstallationRepository;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -36,6 +38,7 @@ public class SharedProjectServiceImpl implements SharedProjectService {
     private final AuditService auditService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final CompanyContext companyContext;
+    private final GithubInstallationRepository githubInstallationRepository;
 
     public SharedProjectServiceImpl(SharedProjectRepository sharedProjectRepository,
                                     ProjectMemberRepository projectMemberRepository,
@@ -44,7 +47,9 @@ public class SharedProjectServiceImpl implements SharedProjectService {
                                     GithubAppInstallationTokenProvider githubAppInstallationTokenProvider,
                                     AuditService auditService,
                                     ApplicationEventPublisher applicationEventPublisher,
-                                    CompanyContext companyContext) {
+                                    CompanyContext companyContext,
+                                    GithubInstallationRepository githubInstallationRepository) {
+        this.githubInstallationRepository = githubInstallationRepository;
         this.companyContext = companyContext;
         this.sharedProjectRepository = sharedProjectRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -82,6 +87,12 @@ public class SharedProjectServiceImpl implements SharedProjectService {
                 .findRepositoryInstallationId(githubRepoOwner, githubRepoName)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Install the SecureDev GitHub App on this repository first"));
+        // Feature O4: an installation belongs to one company; another company's installation is never used.
+        githubInstallationRepository.findByCompanyIdAndGithubInstallationId(companyContext.requireCompanyId(),
+                        githubAppInstallationId)
+                .filter(installation -> installation.getInstallationStatus() == GithubInstallationStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Connect GitHub for your company first (this repository's installation is not linked to it)"));
 
         // 2. Only a GitHub admin of the repo may connect it.
         String repositoryAccessToken = githubAppInstallationTokenProvider
@@ -113,6 +124,42 @@ public class SharedProjectServiceImpl implements SharedProjectService {
                 new ProjectMember(savedSharedProject, ownerUserAccount,
                         ProjectMemberRole.OWNER, null, ownerUserAccount));
 
+        publishProjectConnected(savedSharedProject);
+        return toSharedProjectResponse(ownerProjectMember);
+    }
+
+    @Override
+    @Transactional
+    public SharedProjectResponse connectFromCompanyInstallation(Long actingUserAccountId, Long githubAppInstallationId,
+                                                                String githubRepoOwner, String githubRepoName,
+                                                                String defaultBranchName) {
+        String owner = requireMatching(githubRepoOwner, GITHUB_REPO_OWNER_PATTERN, "githubRepoOwner");
+        String name = requireMatching(githubRepoName, GITHUB_REPO_NAME_PATTERN, "githubRepoName");
+        String branch = DefaultBranchNames.isValid(defaultBranchName) ? defaultBranchName : "main";
+        Long companyId = companyContext.requireCompanyId();
+        Optional<SharedProject> existingSharedProject = sharedProjectRepository
+                .findByCompanyIdAndGithubRepoOwnerIgnoreCaseAndGithubRepoNameIgnoreCase(companyId, owner, name);
+        if (existingSharedProject.isPresent() && existingSharedProject.get().isActive()) {
+            return projectMemberRepository.findMembership(companyId, existingSharedProject.get().getSharedProjectId(),
+                    actingUserAccountId).map(this::toSharedProjectResponse)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This repository is already connected"));
+        }
+        if (existingSharedProject.isPresent()) {
+            updateDefaultBranch(existingSharedProject.get(), branch, actingUserAccountId);
+            SharedProjectResponse reactivatedProject =
+                    reactivateSharedProject(existingSharedProject.get(), githubAppInstallationId, actingUserAccountId);
+            publishProjectConnected(existingSharedProject.get());
+            return reactivatedProject;
+        }
+        UserAccount ownerUserAccount = userAccountService.getUserAccountById(companyId, actingUserAccountId);
+        SharedProject newSharedProject = new SharedProject(owner, name, branch, ownerUserAccount);
+        newSharedProject.setGithubAppInstallationId(githubAppInstallationId);
+        SharedProject savedSharedProject = sharedProjectRepository.save(newSharedProject);
+        ProjectMember ownerProjectMember = projectMemberRepository.save(new ProjectMember(savedSharedProject,
+                ownerUserAccount, ProjectMemberRole.OWNER, null, ownerUserAccount));
+        auditService.recordAuditEvent(AuditEventType.PROJECT_CONNECTED, actingUserAccountId,
+                savedSharedProject.getSharedProjectId(), savedSharedProject.getGithubRepoFullName());
         publishProjectConnected(savedSharedProject);
         return toSharedProjectResponse(ownerProjectMember);
     }
