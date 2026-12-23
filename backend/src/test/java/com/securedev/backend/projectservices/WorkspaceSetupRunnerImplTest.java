@@ -66,11 +66,23 @@ class WorkspaceSetupRunnerImplTest {
         confirm(1, List.of(SETUP_COMMAND_TEXT, "npm run build"));
     }
 
+    /** The workspace belongs to member 42: a failed setup names them, so their Home alert reaches them. */
+    private final com.securedev.backend.workspace.WorkspaceService workspaceService = workspaceOf42();
+
+    private static com.securedev.backend.workspace.WorkspaceService workspaceOf42() {
+        com.securedev.backend.workspace.WorkspaceService service =
+                org.mockito.Mockito.mock(com.securedev.backend.workspace.WorkspaceService.class);
+        when(service.findWorkspaceOwnership(WORKSPACE_ID)).thenReturn(Optional.of(
+                new com.securedev.backend.workspace.WorkspaceOwnership(WORKSPACE_ID, PROJECT_ID, 42L, "dev42")));
+        return service;
+    }
+
     private WorkspaceSetupRunnerImpl runner(Duration setupTimeout, int logMaxBytes) {
         ProjectServicesProperties properties = new ProjectServicesProperties(Map.of(), 4, 50, 20, 10, setupTimeout,
                 logMaxBytes, "service-data", 1.0, 1L, 1, false, false);
         return new WorkspaceSetupRunnerImpl(projectServicesService, properties, inMemoryRepository(),
-                fakeWorkspaceContainerRuntime, auditService, Runnable::run, TestCompanies.fixedContext(companyId));
+                fakeWorkspaceContainerRuntime, auditService, Runnable::run, TestCompanies.fixedContext(companyId),
+                workspaceService);
     }
 
     private void confirm(int version, List<String> setupCommands) {
@@ -133,7 +145,7 @@ class WorkspaceSetupRunnerImplTest {
         assertEquals(3, setupLog.exitCode());
         assertTrue(setupLog.log().contains("npm ERR! missing script"));
         verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_FAILED, null, PROJECT_ID,
-                WORKSPACE_ID + ": v1, command 1 of 2 failed (exit 3), 0s");
+                WORKSPACE_ID + ": v1, command 1 of 2 failed (exit 3), 0s", 42L);
     }
 
     @Test
@@ -153,7 +165,7 @@ class WorkspaceSetupRunnerImplTest {
         assertEquals("TIMED_OUT", setupLog.state());
         assertEquals(1, setupLog.failedCommandNumber());
         verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_FAILED, null, PROJECT_ID,
-                WORKSPACE_ID + ": v1, timed out at command 1 of 2, 0s");
+                WORKSPACE_ID + ": v1, timed out at command 1 of 2, 0s", 42L);
     }
 
     @Test
@@ -236,7 +248,7 @@ class WorkspaceSetupRunnerImplTest {
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(auditService);
         inOrder.verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_FAILED, null, PROJECT_ID,
-                WORKSPACE_ID + ": v1, command 1 of 2 failed (exit 1), 0s");
+                WORKSPACE_ID + ": v1, command 1 of 2 failed (exit 1), 0s", 42L);
         inOrder.verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_RERUN_REQUESTED, 77L, PROJECT_ID,
                 WORKSPACE_ID + ": v1, attempt 2");
         inOrder.verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_COMPLETED, null, PROJECT_ID,

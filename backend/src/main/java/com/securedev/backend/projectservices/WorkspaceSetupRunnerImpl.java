@@ -1,5 +1,6 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.workspace.WorkspaceService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -41,6 +42,7 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
     private final AuditService auditService;
     private final TaskExecutor workspaceSetupExecutor;
     private final CompanyContext companyContext;
+    private final WorkspaceService workspaceService;
     private final Clock clock = Clock.systemUTC();
     /** At most one run per workspace at a time (the row's RUNNING state is the durable part). */
     private final Set<String> runningWorkspaceIds = ConcurrentHashMap.newKeySet();
@@ -52,7 +54,9 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
                                     AuditService auditService,
                                     @Qualifier(WorkspaceSetupAsyncConfig.WORKSPACE_SETUP_EXECUTOR)
                                     TaskExecutor workspaceSetupExecutor,
-                                    CompanyContext companyContext) {
+                                    CompanyContext companyContext,
+                                    WorkspaceService workspaceService) {
+        this.workspaceService = workspaceService;
         this.companyContext = companyContext;
         this.projectServicesService = projectServicesService;
         this.projectServicesProperties = projectServicesProperties;
@@ -208,7 +212,8 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
                     : failedCommandNumber == null ? "stopped"
                     : "command " + failedCommandNumber + " of " + setupRun.getCommandCount() + " failed (exit " + exitCode + ")";
             auditService.recordAuditEvent(AuditEventType.WORKSPACE_SETUP_FAILED, null, setupRun.getSharedProjectId(),
-                    target + failure + ", " + seconds + "s");
+                    target + failure + ", " + seconds + "s", workspaceService.findWorkspaceOwnership(setupRun.getWorkspaceId())
+                            .map(ownership -> ownership.userAccountId()).orElse(null));
         }
         LOGGER.info("Setup of {} finished: {} in {}s", setupRun.getWorkspaceId(), finalState, seconds);
     }

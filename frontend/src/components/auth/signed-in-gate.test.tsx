@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { routes } from "@/routes";
-import { fakeApi, meFor } from "@/test/fake-api";
+import { fakeApi, homeFor, homeProject, meFor } from "@/test/fake-api";
 import type { OnboardingStep } from "@/api/session";
 
 afterEach(cleanup);
@@ -60,8 +60,7 @@ describe("the signed-in gate", () => {
   it("a finished company opens Home with only real projects, and onboarding URLs send it home", async () => {
     fakeApi({
       "/api/v1/me": { status: 200, body: meFor("DONE") },
-      "/api/v1/projects": { status: 200, body: [{ sharedProjectId: 7, githubRepoFullName: "acme/shop",
-        defaultBranchName: "main", myProjectMemberRole: "OWNER", mySharedFolderPath: null, sharedProjectStatus: "ACTIVE" }] },
+      "/api/v1/home": { status: 200, body: homeFor({ projects: [homeProject({ name: "acme/shop" })] }) },
       "/api/v1/members": { status: 200, body: [{}, {}] },
       "/api/v1/invites": { status: 200, body: [] },
     });
@@ -82,8 +81,10 @@ describe("the signed-in gate", () => {
   it("the server's ONBOARDING_INCOMPLETE answer is shown as an error, not as data", async () => {
     fakeApi({
       "/api/v1/me": { status: 200, body: meFor("DONE") },
-      "/api/v1/projects": { status: 403, body: { status: 403, error: "ONBOARDING_INCOMPLETE",
+      "/api/v1/home": { status: 403, body: { status: 403, error: "ONBOARDING_INCOMPLETE",
         message: "Finish setting up your company first: connect GitHub and choose a repository." } },
+      "/api/v1/members": { status: 200, body: [{}, {}] },
+      "/api/v1/invites": { status: 200, body: [] },
     });
     openAt("/home");
     expect(await screen.findByText(/Finish setting up your company first/)).toBeTruthy();
@@ -100,7 +101,9 @@ describe("the signed-in gate", () => {
         step = "DONE";
         return { status: 201, body: [{ sharedProjectId: 7, githubRepoFullName: "acme/shop", defaultBranchName: "main" }] };
       },
-      "/api/v1/projects": { status: 200, body: [] },
+      "/api/v1/home": { status: 200, body: homeFor({ projects: [] }) },
+      "/api/v1/members": { status: 200, body: [{}, {}] },
+      "/api/v1/invites": { status: 200, body: [] },
     });
     const router = openAt("/onboarding/repositories");
     (await screen.findByRole("checkbox")).click();

@@ -26,6 +26,7 @@ import { OnboardingGithubDonePage } from "@/pages/onboarding-github-done-page";
 import { InviteAcceptPage } from "@/pages/invite-accept-page";
 import { SettingsMembersPage } from "@/pages/settings-members-page";
 import { SettingsRolesPage } from "@/pages/settings-roles-page";
+import { AlertsPage } from "@/pages/alerts-page";
 import { INVITE_ACCEPT_COPY } from "@/data/team-copy";
 import { SIGN_UP_AUTHENTICATOR_STEP } from "@/data/auth-copy";
 import { OnboardingRepositoriesPage } from "@/pages/onboarding-repositories-page";
@@ -76,6 +77,7 @@ export const routes: RouteObject[] = [
           { path: `${appConfig.routes.onboardingPrefix}/*`, element: null },
           { path: appConfig.routes.home, element: <HomePage /> },
           { path: appConfig.routes.settingsMembers, element: <SettingsMembersPage /> },
+          { path: appConfig.routes.alerts, element: <AlertsPage /> },
           { path: appConfig.routes.settingsRoles, element: <SettingsRolesPage /> },
           { path: `${appConfig.routes.workspace}/:projectId`, element: <WorkspacePage /> },
         ],

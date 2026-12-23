@@ -6,6 +6,7 @@ import java.time.Instant;
 public record AnnouncementResponse(
         Long announcementId,
         Long sharedProjectId,
+        String category,
         String title,
         String body,
         Instant createdAt

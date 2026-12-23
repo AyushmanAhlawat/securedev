@@ -89,7 +89,8 @@ public class MemberServiceImpl implements MemberService {
         applicationEventPublisher.publishEvent(new MemberAccessChangedEvent(member.getCompanyId(),
                 member.getUserAccountId(), false));
         auditService.recordAuditEvent(AuditEventType.MEMBER_ROLE_CHANGED, caller.getUserAccountId(), null,
-                "user #" + member.getUserAccountId() + ": " + oldName + " -> " + roleService.nameOf(newRole));
+                "user #" + member.getUserAccountId() + ": " + oldName + " -> " + roleService.nameOf(newRole),
+                member.getUserAccountId());
         return toResponse(member, caller);
     }
 
@@ -113,7 +114,7 @@ public class MemberServiceImpl implements MemberService {
                 member.getUserAccountId(), true));
         auditService.recordAuditEvent(AuditEventType.MEMBER_REMOVED, caller.getUserAccountId(), null,
                 "user #" + member.getUserAccountId() + ": " + projectAccessCount + " project access(es), "
-                        + sessionCount + " session(s)");
+                        + sessionCount + " session(s)", member.getUserAccountId());
     }
 
     /** Only owners manage owners; nobody manages someone whose role has permissions they lack. */

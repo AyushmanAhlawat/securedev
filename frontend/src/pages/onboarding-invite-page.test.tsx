@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { routes } from "@/routes";
-import { fakeApi, meFor, PROJECT_PAYFLOW, rolesFor } from "@/test/fake-api";
+import { fakeApi, homeFor, meFor, PROJECT_PAYFLOW, rolesFor } from "@/test/fake-api";
 import type { OnboardingStep } from "@/api/session";
 
 afterEach(cleanup);
@@ -23,6 +23,7 @@ describe("onboarding: invite your team", () => {
       },
       "GET /api/v1/members": { status: 200, body: [{}, {}] },
       "GET /api/v1/invites": { status: 200, body: [] },
+      "/api/v1/home": { status: 200, body: homeFor() },
     });
     const router = createMemoryRouter(routes, { initialEntries: ["/onboarding/invite"] });
     render(<RouterProvider router={router} />);
@@ -46,6 +47,7 @@ describe("onboarding: invite your team", () => {
       "POST /api/v1/onboarding/invite/skip": () => { step = "DONE"; return { status: 204 }; },
       "GET /api/v1/members": { status: 200, body: [{}, {}] },
       "GET /api/v1/invites": { status: 200, body: [] },
+      "/api/v1/home": { status: 200, body: homeFor() },
     });
     const router = createMemoryRouter(routes, { initialEntries: ["/onboarding/invite"] });
     render(<RouterProvider router={router} />);

@@ -1,0 +1,258 @@
+package com.securedev.backend.home;
+
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
+import com.securedev.backend.alert.AlertService;
+import com.securedev.backend.audit.AuditEvent;
+import com.securedev.backend.audit.AuditEventRepository;
+import com.securedev.backend.audit.AuditEventType;
+import com.securedev.backend.githubapp.GithubInstallationRepository;
+import com.securedev.backend.githubapp.GithubInstallationStatus;
+import com.securedev.backend.home.HomeResponses.ActivityResponse;
+import com.securedev.backend.home.HomeResponses.AdminSummaryResponse;
+import com.securedev.backend.home.HomeResponses.HomeProjectResponse;
+import com.securedev.backend.home.HomeResponses.HomeResponse;
+import com.securedev.backend.home.HomeResponses.ResumeResponse;
+import com.securedev.backend.invite.InviteRepository;
+import com.securedev.backend.invite.InviteStatus;
+import com.securedev.backend.notification.UserNotificationFeedService;
+import com.securedev.backend.project.ProjectAccessGrant;
+import com.securedev.backend.project.ProjectAccessPolicy;
+import com.securedev.backend.project.ProjectMemberRepository;
+import com.securedev.backend.project.SharedProject;
+import com.securedev.backend.project.SharedProjectRepository;
+import com.securedev.backend.terminal.WorkspaceContainer;
+import com.securedev.backend.terminal.WorkspaceContainerRepository;
+import com.securedev.backend.terminal.WorkspaceContainerState;
+import com.securedev.backend.user.CurrentUserProvider;
+import com.securedev.backend.user.UserAccount;
+import com.securedev.backend.user.UserAccountRepository;
+import com.securedev.backend.user.UserAccountStatus;
+import com.securedev.backend.workspace.Workspace;
+import com.securedev.backend.workspace.WorkspaceRepository;
+import com.securedev.backend.workspace.WorkspaceStatus;
+import com.securedev.backend.workspace.WorkspaceSyncService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class HomeServiceImpl implements HomeService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(HomeServiceImpl.class);
+    static final Set<AuditEventType> ACTIVITY_TYPES = EnumSet.of(AuditEventType.WORKSPACE_OPENED,
+            AuditEventType.COMMIT_CREATED, AuditEventType.BRANCH_PUSHED, AuditEventType.PULL_REQUEST_OPENED,
+            AuditEventType.WORKSPACE_SETUP_RERUN_REQUESTED);
+    static final int ACTIVITY_ROWS = 15;
+    static final int UPDATE_ROWS = 10;
+    /** Commits behind is a local git read per workspace; Home asks for at most this many. */
+    static final int MAX_SYNC_CHECKS = 10;
+
+    private final CurrentUserProvider currentUserProvider;
+    private final PermissionService permissionService;
+    private final ProjectAccessPolicy projectAccessPolicy;
+    private final SharedProjectRepository sharedProjectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final WorkspaceRepository workspaceRepository;
+    private final WorkspaceContainerRepository workspaceContainerRepository;
+    private final WorkspaceSyncService workspaceSyncService;
+    private final UserNotificationFeedService userNotificationFeedService;
+    private final AlertService alertService;
+    private final AuditEventRepository auditEventRepository;
+    private final UserAccountRepository userAccountRepository;
+    private final InviteRepository inviteRepository;
+    private final GithubInstallationRepository githubInstallationRepository;
+    private final Clock clock;
+
+    public HomeServiceImpl(CurrentUserProvider currentUserProvider, PermissionService permissionService,
+                           ProjectAccessPolicy projectAccessPolicy, SharedProjectRepository sharedProjectRepository,
+                           ProjectMemberRepository projectMemberRepository, WorkspaceRepository workspaceRepository,
+                           WorkspaceContainerRepository workspaceContainerRepository,
+                           WorkspaceSyncService workspaceSyncService,
+                           UserNotificationFeedService userNotificationFeedService, AlertService alertService,
+                           AuditEventRepository auditEventRepository, UserAccountRepository userAccountRepository,
+                           InviteRepository inviteRepository, GithubInstallationRepository githubInstallationRepository) {
+        this.currentUserProvider = currentUserProvider;
+        this.permissionService = permissionService;
+        this.projectAccessPolicy = projectAccessPolicy;
+        this.sharedProjectRepository = sharedProjectRepository;
+        this.projectMemberRepository = projectMemberRepository;
+        this.workspaceRepository = workspaceRepository;
+        this.workspaceContainerRepository = workspaceContainerRepository;
+        this.workspaceSyncService = workspaceSyncService;
+        this.userNotificationFeedService = userNotificationFeedService;
+        this.alertService = alertService;
+        this.auditEventRepository = auditEventRepository;
+        this.userAccountRepository = userAccountRepository;
+        this.inviteRepository = inviteRepository;
+        this.githubInstallationRepository = githubInstallationRepository;
+        this.clock = Clock.systemUTC();
+    }
+
+    @Override
+    public HomeResponse getHome() {
+        UserAccount me = currentUserProvider.getCurrentUserAccount();
+        Long companyId = me.getCompanyId();
+        Set<Permission> permissions = permissionService.permissionsOf(me);
+        boolean managesAllProjects = permissions.contains(Permission.PROJECTS_MANAGE);
+
+        Map<Long, ProjectAccessGrant> grants = projectAccessPolicy.listProjectAccessGrantsOfUser(me.getUserAccountId())
+                .stream().collect(Collectors.toMap(ProjectAccessGrant::sharedProjectId, Function.identity(), (a, b) -> a));
+        List<SharedProject> visibleProjects = sharedProjectRepository
+                .findAllByCompanyIdOrderByGithubRepoOwnerAscGithubRepoNameAsc(companyId).stream()
+                .filter(project -> managesAllProjects || grants.containsKey(project.getSharedProjectId()))
+                .toList();
+        Map<Long, String> projectNames = visibleProjects.stream()
+                .collect(Collectors.toMap(SharedProject::getSharedProjectId, SharedProject::getGithubRepoFullName));
+
+        Map<Long, Workspace> myWorkspaces = new HashMap<>();
+        for (Workspace workspace : workspaceRepository.findAllOfUser(companyId, me.getUserAccountId())) {
+            if (workspace.getStatus() != WorkspaceStatus.DELETED && workspace.getStatus() != WorkspaceStatus.DELETING) {
+                myWorkspaces.put(workspace.getSharedProject().getSharedProjectId(), workspace);
+            }
+        }
+        Map<Long, Long> unreadByProject = userNotificationFeedService.getUnreadCountsByProject(me.getUserAccountId());
+
+        List<HomeProjectResponse> projects = new ArrayList<>();
+        int syncChecks = 0;
+        for (SharedProject project : visibleProjects) {
+            Long projectId = project.getSharedProjectId();
+            ProjectAccessGrant grant = grants.get(projectId);
+            Workspace workspace = grant == null ? null : myWorkspaces.get(projectId);
+            String workspaceStatus = workspaceStatusOf(workspace);
+            Integer commitsBehind = null;
+            if (workspace != null && workspace.getStatus() == WorkspaceStatus.READY && project.isActive()
+                    && syncChecks++ < MAX_SYNC_CHECKS) {
+                commitsBehind = commitsBehind(me.getUserAccountId(), workspace.getWorkspaceId());
+            }
+            boolean canManageAccess = permissionService.hasProjectPermission(me.getUserAccountId(), projectId,
+                    Permission.PROJECT_MEMBERS_MANAGE);
+            projects.add(new HomeProjectResponse(projectId, project.getGithubRepoFullName(), project.getDefaultBranchName(),
+                    project.getSharedProjectStatus().name(), grant != null,
+                    grant == null ? null : grant.projectMemberRole().name(),
+                    grant == null ? null : grant.sharedFolderPath(),
+                    grant != null && !grant.canWriteCode(),
+                    workspace == null ? null : workspace.getWorkspaceId(), workspaceStatus, commitsBehind,
+                    unreadByProject.getOrDefault(projectId, 0L),
+                    canManageAccess ? (long) projectMemberRepository.findAllMembersOfProject(companyId, projectId).size() : null,
+                    canManageAccess));
+        }
+
+        boolean seesTeam = visibleProjects.stream().anyMatch(project ->
+                permissionService.hasProjectPermission(me.getUserAccountId(), project.getSharedProjectId(), Permission.AUDIT_VIEW));
+        return new HomeResponse(
+                resumeOf(companyId, myWorkspaces, grants, projectNames),
+                projects,
+                userNotificationFeedService.getNotificationFeed(me.getUserAccountId(), null, UPDATE_ROWS).items(),
+                unreadByProject.values().stream().mapToLong(Long::longValue).sum(),
+                alertService.unreadCountMine().unreadCount(),
+                myActivity(companyId, me.getUserAccountId(), projectNames),
+                seesTeam ? teamActivity(companyId, me.getUserAccountId(), visibleProjects, projectNames) : null,
+                permissions.contains(Permission.MEMBERS_MANAGE) ? adminSummary(companyId) : null);
+    }
+
+    private String workspaceStatusOf(Workspace workspace) {
+        if (workspace == null) {
+            return "NONE";
+        }
+        return switch (workspace.getStatus()) {
+            case CREATING -> "PREPARING";
+            case FAILED -> "FAILED";
+            case READY -> workspaceContainerRepository.findByCompanyIdAndWorkspaceId(workspace.getCompanyId(),
+                            workspace.getWorkspaceId())
+                    .map(container -> container.getState() == WorkspaceContainerState.RUNNING ? "RUNNING"
+                            : container.getState() == WorkspaceContainerState.STOPPED ? "STOPPED" : "READY")
+                    .orElse("READY");
+            default -> "NONE";
+        };
+    }
+
+    private Integer commitsBehind(Long userAccountId, String workspaceId) {
+        try {
+            return workspaceSyncService.getWorkspaceSyncStatus(userAccountId, workspaceId).commitsBehind();
+        } catch (ResponseStatusException | IllegalStateException unknown) {
+            LOGGER.debug("Commits behind of {} unknown ({})", workspaceId, unknown.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** The READY workspace used last (container activity, else creation) in a project still open to the member. */
+    private ResumeResponse resumeOf(Long companyId, Map<Long, Workspace> myWorkspaces, Map<Long, ProjectAccessGrant> grants,
+                                    Map<Long, String> projectNames) {
+        return myWorkspaces.values().stream()
+                .filter(workspace -> workspace.getStatus() == WorkspaceStatus.READY)
+                .filter(workspace -> grants.containsKey(workspace.getSharedProject().getSharedProjectId()))
+                .filter(workspace -> workspace.getSharedProject().isActive())
+                .map(workspace -> {
+                    Optional<WorkspaceContainer> container = workspaceContainerRepository.findByCompanyIdAndWorkspaceId(
+                            companyId, workspace.getWorkspaceId());
+                    Instant lastActive = container.map(WorkspaceContainer::getLastActivityAt).orElse(workspace.getCreatedAt());
+                    Long projectId = workspace.getSharedProject().getSharedProjectId();
+                    return new ResumeResponse(workspace.getWorkspaceId(), projectId, projectNames.get(projectId),
+                            workspaceStatusOf(workspace), lastActive);
+                })
+                .max(Comparator.comparing(ResumeResponse::lastActiveAt))
+                .orElse(null);
+    }
+
+    private List<ActivityResponse> myActivity(Long companyId, Long userAccountId, Map<Long, String> projectNames) {
+        return auditEventRepository.findByCompanyIdAndActorUserAccountIdAndAuditEventTypeInOrderByOccurredAtDesc(
+                        companyId, userAccountId, ACTIVITY_TYPES, PageRequest.of(0, ACTIVITY_ROWS)).stream()
+                .filter(event -> event.getSharedProjectId() == null || projectNames.containsKey(event.getSharedProjectId()))
+                .map(event -> toActivity(event, projectNames, null))
+                .toList();
+    }
+
+    /** audit.view: the team's actions in the projects where the member holds audit.view. */
+    private List<ActivityResponse> teamActivity(Long companyId, Long userAccountId, List<SharedProject> visibleProjects,
+                                                Map<Long, String> projectNames) {
+        List<Long> auditable = visibleProjects.stream().map(SharedProject::getSharedProjectId)
+                .filter(projectId -> permissionService.hasProjectPermission(userAccountId, projectId, Permission.AUDIT_VIEW))
+                .toList();
+        Map<Long, String> names = new HashMap<>();
+        return auditEventRepository.findByCompanyIdAndSharedProjectIdInAndAuditEventTypeInOrderByOccurredAtDesc(
+                        companyId, auditable, ACTIVITY_TYPES, PageRequest.of(0, ACTIVITY_ROWS)).stream()
+                .map(event -> toActivity(event, projectNames, names.computeIfAbsent(
+                        event.getActorUserAccountId() == null ? -1L : event.getActorUserAccountId(),
+                        actor -> nameOf(companyId, actor))))
+                .toList();
+    }
+
+    private static ActivityResponse toActivity(AuditEvent event, Map<Long, String> projectNames, String actorName) {
+        return new ActivityResponse(event.getAuditEventType().name(), event.getSharedProjectId(),
+                event.getSharedProjectId() == null ? null : projectNames.get(event.getSharedProjectId()), actorName,
+                event.getOccurredAt());
+    }
+
+    private String nameOf(Long companyId, Long userAccountId) {
+        return userAccountRepository.findByCompanyIdAndUserAccountId(companyId, userAccountId)
+                .map(user -> user.getDisplayName() != null ? user.getDisplayName()
+                        : user.getGithubLogin() != null ? user.getGithubLogin() : "A teammate")
+                .orElse("SecureDev");
+    }
+
+    private AdminSummaryResponse adminSummary(Long companyId) {
+        Instant now = clock.instant();
+        return new AdminSummaryResponse(
+                userAccountRepository.countByCompanyIdAndUserStatusNot(companyId, UserAccountStatus.REMOVED),
+                inviteRepository.findAllByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                        .filter(invite -> invite.getInviteStatus() == InviteStatus.PENDING && invite.isUsableAt(now)).count(),
+                githubInstallationRepository.existsByCompanyIdAndInstallationStatus(companyId, GithubInstallationStatus.ACTIVE),
+                sharedProjectRepository.countByCompanyId(companyId));
+    }
+}

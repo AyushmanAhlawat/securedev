@@ -28,6 +28,7 @@ export const appConfig = {
     onboardingPrefix: "/onboarding",
     workspace: "/workspace",
     settingsMembers: "/settings/members",
+    alerts: "/alerts",
     settingsRoles: "/settings/roles",
     inviteAccept: "/invite/accept",
     inviteAuthenticator: "/invite/authenticator",
@@ -37,4 +38,6 @@ export const appConfig = {
   projectsCreatePermission: "projects.create",
   /** The GitHub window of "Connect GitHub", and how often the page asks the server while it waits. */
   githubPopup: { width: 1000, height: 800, pollIntervalMs: 3000 },
+  /** The bell asks for the unread count this often while the tab is visible (SSE/WebSocket later: J). */
+  alertPollIntervalMs: 60_000,
 } as const;

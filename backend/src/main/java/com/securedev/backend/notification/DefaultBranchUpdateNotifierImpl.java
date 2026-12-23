@@ -1,5 +1,7 @@
 package com.securedev.backend.notification;
 
+import com.securedev.backend.alert.AlertType;
+import com.securedev.backend.alert.AlertService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.config.NotificationAsyncConfig;
 import com.securedev.backend.git.GitChangedPathNames;
@@ -31,6 +33,7 @@ public class DefaultBranchUpdateNotifierImpl implements DefaultBranchUpdateNotif
     private final TaskExecutor notificationExecutor;
     private final TransactionTemplate ownTransactionTemplate;
     private final CompanyContext companyContext;
+    private final AlertService alertService;
 
     public DefaultBranchUpdateNotifierImpl(ProjectNotificationRepository projectNotificationRepository,
                                            ProjectNotificationChangedPathRepository projectNotificationChangedPathRepository,
@@ -38,7 +41,9 @@ public class DefaultBranchUpdateNotifierImpl implements DefaultBranchUpdateNotif
                                            @Qualifier(NotificationAsyncConfig.NOTIFICATION_EXECUTOR)
                                            TaskExecutor notificationExecutor,
                                            PlatformTransactionManager platformTransactionManager,
-                                           CompanyContext companyContext) {
+                                           CompanyContext companyContext,
+                                           AlertService alertService) {
+        this.alertService = alertService;
         this.companyContext = companyContext;
         this.projectNotificationRepository = projectNotificationRepository;
         this.projectNotificationChangedPathRepository = projectNotificationChangedPathRepository;
@@ -80,6 +85,10 @@ public class DefaultBranchUpdateNotifierImpl implements DefaultBranchUpdateNotif
                         .map(changedPath -> new ProjectNotificationChangedPath(companyContext.requireCompanyId(), projectNotificationId, changedPath))
                         .toList());
             });
+            alertService.raise(companyContext.requireCompanyId(), AlertType.DEFAULT_BRANCH_UPDATED,
+                    alertService.projectMembersOf(companyContext.requireCompanyId(), sharedProjectId), sharedProjectId,
+                    projectNotification.getTitle(), "Update your workspace from Home or the workspace.",
+                    "/workspace/" + sharedProjectId);
             return true;
         } catch (DataIntegrityViolationException alreadyNotified) {
             return false; // the same commit was stored meanwhile (unique key)

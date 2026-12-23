@@ -49,7 +49,9 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
         String title = requirePlainText(createAnnouncementRequest.title().strip(), false);
         String body = requirePlainText(createAnnouncementRequest.body().strip(), true);
         ProjectNotification announcement = projectNotificationRepository.save(
-                ProjectNotification.announcement(companyContext.requireCompanyId(), sharedProjectId, title, body, actingUserAccountId));
+                ProjectNotification.announcement(companyContext.requireCompanyId(), sharedProjectId,
+                        createAnnouncementRequest.category() == null ? AnnouncementCategory.NOTICE
+                                : createAnnouncementRequest.category(), title, body, actingUserAccountId));
         auditService.recordAuditEvent(AuditEventType.ANNOUNCEMENT_POSTED, actingUserAccountId, sharedProjectId,
                 "announcement #" + announcement.getProjectNotificationId());
         return toResponse(announcement);
@@ -104,6 +106,7 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
 
     private static AnnouncementResponse toResponse(ProjectNotification announcement) {
         return new AnnouncementResponse(announcement.getProjectNotificationId(), announcement.getSharedProjectId(),
+                announcement.getCategory() == null ? null : announcement.getCategory().name(),
                 announcement.getTitle(), announcement.getBody(), announcement.getCreatedAt());
     }
 }

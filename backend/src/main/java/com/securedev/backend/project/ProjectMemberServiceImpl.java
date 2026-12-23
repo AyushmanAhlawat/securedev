@@ -81,7 +81,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
         auditService.recordAuditEvent(AuditEventType.PROJECT_MEMBER_INVITED, actingUserAccountId, sharedProjectId,
                 memberLabel(invitedUserAccount) + " -> "
-                        + (normalizedSharedFolderPath == null ? "whole project" : normalizedSharedFolderPath));
+                        + (normalizedSharedFolderPath == null ? "whole project" : normalizedSharedFolderPath),
+                invitedUserAccount.getUserAccountId());
 
         return toProjectMemberResponse(savedProjectMember);
     }
@@ -112,7 +113,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
                 projectMemberToRemove.getMemberUserAccount().getUserAccountId(), actingUserAccountId);
 
         auditService.recordAuditEvent(AuditEventType.PROJECT_MEMBER_REMOVED, actingUserAccountId, sharedProjectId,
-                memberLabel(projectMemberToRemove.getMemberUserAccount()));
+                memberLabel(projectMemberToRemove.getMemberUserAccount()),
+                projectMemberToRemove.getMemberUserAccount().getUserAccountId());
     }
 
     @Override
@@ -133,7 +135,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
         projectMember.changeSharedFolder(normalizedSharedFolderPath);
         auditService.recordAuditEvent(AuditEventType.PROJECT_MEMBER_FOLDER_CHANGED, actingUserAccountId,
                 sharedProjectId, memberLabel(projectMember.getMemberUserAccount()) + " -> "
-                        + (normalizedSharedFolderPath == null ? "whole project" : normalizedSharedFolderPath));
+                        + (normalizedSharedFolderPath == null ? "whole project" : normalizedSharedFolderPath),
+                projectMember.getMemberUserAccount().getUserAccountId());
         return toProjectMemberResponse(projectMember);
     }
 
@@ -152,7 +155,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
                     sharedFolderPath, invitedBy));
             auditService.recordAuditEvent(AuditEventType.PROJECT_MEMBER_INVITED, invitedByUserAccountId,
                     sharedProjectId, memberLabel(memberUserAccount) + " -> "
-                            + (sharedFolderPath == null ? "whole project" : sharedFolderPath) + " (invite)");
+                            + (sharedFolderPath == null ? "whole project" : sharedFolderPath) + " (invite)",
+                    memberUserAccount.getUserAccountId());
         });
     }
 

@@ -1,17 +1,23 @@
 package com.securedev.backend.notification;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.notification.dto.NotificationFeedItemResponse;
 import com.securedev.backend.notification.dto.NotificationFeedResponse;
 import com.securedev.backend.notification.dto.UnreadNotificationCountResponse;
 import com.securedev.backend.project.ProjectAccessGrant;
 import com.securedev.backend.project.ProjectAccessPolicy;
+import com.securedev.backend.project.SharedProject;
+import com.securedev.backend.project.SharedProjectRepository;
+import com.securedev.backend.user.UserAccountRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -28,13 +34,21 @@ public class UserNotificationFeedServiceImpl implements UserNotificationFeedServ
     private final UserNotificationReadMarkerRepository userNotificationReadMarkerRepository;
     private final ProjectAccessPolicy projectAccessPolicy;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
+    private final UserAccountRepository userAccountRepository;
+    private final SharedProjectRepository sharedProjectRepository;
 
     public UserNotificationFeedServiceImpl(ProjectNotificationRepository projectNotificationRepository,
                                            ProjectNotificationChangedPathRepository projectNotificationChangedPathRepository,
                                            UserNotificationReadMarkerRepository userNotificationReadMarkerRepository,
                                            ProjectAccessPolicy projectAccessPolicy,
-                                           CompanyContext companyContext) {
+                                           CompanyContext companyContext, PermissionService permissionService,
+                                           UserAccountRepository userAccountRepository,
+                                           SharedProjectRepository sharedProjectRepository) {
         this.companyContext = companyContext;
+        this.permissionService = permissionService;
+        this.userAccountRepository = userAccountRepository;
+        this.sharedProjectRepository = sharedProjectRepository;
         this.projectNotificationRepository = projectNotificationRepository;
         this.projectNotificationChangedPathRepository = projectNotificationChangedPathRepository;
         this.userNotificationReadMarkerRepository = userNotificationReadMarkerRepository;
@@ -78,6 +92,20 @@ public class UserNotificationFeedServiceImpl implements UserNotificationFeedServ
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Long> getUnreadCountsByProject(Long actingUserAccountId) {
+        Map<Long, ProjectAccessGrant> grantsByProject = grantsByProjectOf(actingUserAccountId);
+        Map<Long, Long> lastReadByProject = lastReadByProject(actingUserAccountId, grantsByProject);
+        Map<Long, Long> unreadByProject = new java.util.HashMap<>();
+        for (Long sharedProjectId : grantsByProject.keySet()) {
+            unreadByProject.put(sharedProjectId, projectNotificationRepository.countUnreadForUser(
+                    companyContext.requireCompanyId(), sharedProjectId, lastReadByProject.getOrDefault(sharedProjectId, 0L),
+                    actingUserAccountId));
+        }
+        return unreadByProject;
+    }
+
+    @Override
     @Transactional
     public UnreadNotificationCountResponse markNotificationsRead(Long actingUserAccountId, Long upToId) {
         Map<Long, ProjectAccessGrant> grantsByProject = grantsByProjectOf(actingUserAccountId);
@@ -100,6 +128,7 @@ public class UserNotificationFeedServiceImpl implements UserNotificationFeedServ
                 projectNotification.getProjectNotificationId(),
                 projectNotification.getSharedProjectId(),
                 projectNotification.getNotificationType().name(),
+                projectNotification.getCategory() == null ? null : projectNotification.getCategory().name(),
                 projectNotification.getTitle(),
                 defaultBranchUpdate ? null : projectNotification.getBody(),
                 projectNotification.getCommitCount(),
@@ -125,10 +154,25 @@ public class UserNotificationFeedServiceImpl implements UserNotificationFeedServ
         return literalText.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
+    /**
+     * The projects whose updates the user gets: their memberships, and (Home-G2) every company project for holders of
+     * projects.manage, seen whole-project like on Home.
+     */
     private Map<Long, ProjectAccessGrant> grantsByProjectOf(Long actingUserAccountId) {
-        return projectAccessPolicy.listProjectAccessGrantsOfUser(actingUserAccountId).stream()
+        Map<Long, ProjectAccessGrant> grantsByProject = new HashMap<>(projectAccessPolicy
+                .listProjectAccessGrantsOfUser(actingUserAccountId).stream()
                 .collect(Collectors.toMap(ProjectAccessGrant::sharedProjectId, Function.identity(),
-                        (firstGrant, secondGrant) -> firstGrant));
+                        (firstGrant, secondGrant) -> firstGrant)));
+        Long companyId = companyContext.requireCompanyId();
+        boolean managesAllProjects = userAccountRepository.findByCompanyIdAndUserAccountId(companyId, actingUserAccountId)
+                .map(userAccount -> permissionService.has(userAccount, Permission.PROJECTS_MANAGE)).orElse(false);
+        if (managesAllProjects) {
+            for (SharedProject project : sharedProjectRepository.findAllByCompanyIdOrderByGithubRepoOwnerAscGithubRepoNameAsc(companyId)) {
+                grantsByProject.putIfAbsent(project.getSharedProjectId(), new ProjectAccessGrant(project.getSharedProjectId(),
+                        actingUserAccountId, null, null, List.of(), false));
+            }
+        }
+        return grantsByProject;
     }
 
     private Map<Long, Long> lastReadByProject(Long actingUserAccountId, Map<Long, ProjectAccessGrant> grantsByProject) {

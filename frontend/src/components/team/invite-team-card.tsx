@@ -17,7 +17,7 @@ export function InviteTeamCard() {
   const { memberCount, pendingCount } = state.data;
   if (memberCount > 1 && pendingCount === 0) return null;
   return (
-    <section className="mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-action bg-action/5 p-5">
+    <section className="flex flex-wrap items-center gap-4 rounded-xl border border-action bg-action/5 p-5">
       <div className="min-w-0 flex-[1_1_320px]">
         <h2 className="text-lg font-semibold">{copy.cardTitle}</h2>
         <p className="mt-1 text-sm text-muted">{pendingCount > 0 ? copy.cardBodyPending(pendingCount) : copy.cardBodyAlone}</p>
