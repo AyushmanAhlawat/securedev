@@ -19,6 +19,9 @@ public class UserAccountServiceImpl implements UserAccountService {
 
     static final String NO_LINKED_ACCOUNT_MESSAGE =
             "No SecureDev account is linked to this GitHub account. Ask your company to invite you.";
+    /** O3-B2: a linked GitHub identity never replaces password + authenticator. */
+    static final String PASSWORD_ACCOUNT_MESSAGE =
+            "This account signs in with its email, password and authenticator, not with GitHub.";
     static final String SEVERAL_LINKED_ACCOUNTS_MESSAGE =
             "This GitHub account is linked to several companies; sign in with your company account";
 
@@ -39,6 +42,11 @@ public class UserAccountServiceImpl implements UserAccountService {
         UserAccount userAccount = linkedUserAccounts.getFirst();
         if (userAccount.getUserStatus() == UserAccountStatus.REMOVED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_LINKED_ACCOUNT_MESSAGE); // Feature O3
+        }
+        // O3-B2: the legacy GitHub sign-in is only for accounts made before passwords; once an account has a password
+        // (signed up, accepted an invite) its GitHub identity is only an identity, never a way in.
+        if (userAccount.getPasswordHash() != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, PASSWORD_ACCOUNT_MESSAGE);
         }
         userAccount.updateGithubProfile(githubLogin, displayName);
         return userAccount;

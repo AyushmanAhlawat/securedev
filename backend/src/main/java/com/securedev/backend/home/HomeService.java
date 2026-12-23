@@ -9,4 +9,7 @@ import com.securedev.backend.home.HomeResponses.HomeResponse;
 public interface HomeService {
 
     HomeResponse getHome();
+
+    /** One project the member is in (or any company project for projects.manage); 404 otherwise. */
+    HomeResponses.ProjectOverviewResponse getProjectOverview(Long projectId);
 }

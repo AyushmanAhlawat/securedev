@@ -11,7 +11,7 @@ const copy = HOME_COPY.projects;
 export function ProjectRow({ project, onManageAccess }: { project: HomeProject; onManageAccess: (project: HomeProject) => void }) {
   return (
     <li className="flex flex-wrap items-center gap-3 pr-5 hover:bg-selected/60">
-      <Link to={`${appConfig.routes.workspace}/${project.projectId}`}
+      <Link to={`${appConfig.routes.project}/${project.projectId}`}
             className="flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3.5">
         <span className="min-w-40 flex-[1_1_14rem] font-semibold [overflow-wrap:anywhere]">{project.name}</span>
         <span className="flex flex-wrap gap-1.5">

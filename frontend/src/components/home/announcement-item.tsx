@@ -19,7 +19,7 @@ export function AnnouncementItem({ update, projectName }: { update: UpdateItem; 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge variant={variant}>{label}</Badge>
-          <Link to={`${appConfig.routes.workspace}/${update.sharedProjectId}`} className="hover:underline">{projectName}</Link>
+          <Link to={`${appConfig.routes.project}/${update.sharedProjectId}`} className="hover:underline">{projectName}</Link>
           <span>· {timeAgo(update.createdAt)}</span>
           {!update.read && <span className="sr-only">Unread</span>}
         </div>

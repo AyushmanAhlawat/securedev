@@ -17,4 +17,9 @@ public final class TestAuthenticator {
         }
         throw new AssertionError("no secret in the otpauth URI");
     }
+
+    /** The code of a raw secret, |offset| 30-second steps from now (-1, 0 or 1 are accepted by the server). */
+    public static String codeAt(byte[] secret, int offset) {
+        return Totp.codeAt(secret, Totp.stepAt(Instant.now()) + offset);
+    }
 }

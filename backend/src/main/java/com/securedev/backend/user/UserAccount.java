@@ -206,6 +206,23 @@ public class UserAccount {
         return totpConfirmedAt != null && totpSecretEncrypted != null;
     }
 
+    /** Settings: the member's own display name. */
+    public void rename(String newDisplayName) {
+        this.displayName = newDisplayName;
+    }
+
+    /** Settings: the member's GitHub identity (id + login only; no token is kept). */
+    public void linkGithubIdentity(Long newGithubUserId, String newGithubLogin) {
+        this.githubUserId = newGithubUserId;
+        this.githubLogin = newGithubLogin;
+    }
+
+    /** Settings: the member's GitHub identity is removed. */
+    public void unlinkGithubIdentity() {
+        this.githubUserId = null;
+        this.githubLogin = null;
+    }
+
     /** Called on each login to keep the GitHub profile in sync. */
     public void updateGithubProfile(String githubLogin, String displayName) {
         this.githubLogin = githubLogin;

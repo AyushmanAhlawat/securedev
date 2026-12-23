@@ -72,4 +72,5 @@ public class GithubInstallation {
     public String getAccountLogin() { return accountLogin; }
     public GithubInstallationStatus getInstallationStatus() { return installationStatus; }
     public Instant getLinkedAt() { return linkedAt; }
+    public Long getLinkedByUserAccountId() { return linkedByUserAccountId; }
 }

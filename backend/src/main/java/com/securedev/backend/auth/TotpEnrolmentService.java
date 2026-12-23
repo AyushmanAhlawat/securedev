@@ -97,6 +97,49 @@ public class TotpEnrolmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, SignupService.WRONG_CODE_MESSAGE);
         }
         user.confirmTotp(now, usedStep.getAsLong());
+        List<String> recoveryCodes = replaceRecoveryCodes(user, now);
+        user.recordSignIn(now);
+        userSessionService.start(user, SignInMethod.PASSWORD, request);
+        companyContext.runAs(user.getCompanyId(), () ->
+                auditService.recordAuditEvent(AuditEventType.TOTP_ENROLLED, user.getUserAccountId(), null, null));
+        return recoveryCodes;
+    }
+
+    /**
+     * Settings: new recovery codes for a signed-in member, only with a current authenticator code (a used code is
+     * refused, as at sign-in). The row is locked so one code cannot be used twice at the same moment.
+     *
+     * @return the new codes (shown once); the old ones stop working
+     */
+    @Transactional
+    public List<String> regenerateRecoveryCodes(Long companyId, Long userAccountId, String code) {
+        UserAccount user = requireCurrentCode(companyId, userAccountId, code);
+        List<String> recoveryCodes = replaceRecoveryCodes(user, clock.instant());
+        auditService.recordAuditEvent(AuditEventType.RECOVERY_CODES_REGENERATED, userAccountId, null, null);
+        return recoveryCodes;
+    }
+
+    /**
+     * Settings: a sensitive change by a signed-in member needs a current authenticator code; a used code is refused,
+     * as at sign-in. The row is locked (join the caller's transaction) so one code cannot be used twice at once.
+     *
+     * @return the locked account, its code use recorded
+     */
+    @Transactional
+    public UserAccount requireCurrentCode(Long companyId, Long userAccountId, String code) {
+        UserAccount user = userAccountRepository.lockByCompanyIdAndUserAccountId(companyId, userAccountId)
+                .filter(UserAccount::hasConfirmedTotp)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Set up your authenticator first"));
+        OptionalLong usedStep = Totp.verify(secretBox.decrypt(user.getTotpSecretEncrypted()),
+                code == null ? null : code.strip(), clock.instant(), user.getTotpLastUsedStep());
+        if (usedStep.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, SignupService.WRONG_CODE_MESSAGE);
+        }
+        user.recordTotpUse(usedStep.getAsLong());
+        return user;
+    }
+
+    private List<String> replaceRecoveryCodes(UserAccount user, Instant now) {
         recoveryCodeRepository.deleteAllOfUser(user.getCompanyId(), user.getUserAccountId());
         List<String> recoveryCodes = new ArrayList<>();
         for (int index = 0; index < RECOVERY_CODE_COUNT; index++) {
@@ -105,10 +148,6 @@ public class TotpEnrolmentService {
             recoveryCodeRepository.save(new RecoveryCode(user.getCompanyId(), user.getUserAccountId(),
                     keyedHasher.hash(RECOVERY_CODE_PURPOSE, recoveryCode), now));
         }
-        user.recordSignIn(now);
-        userSessionService.start(user, SignInMethod.PASSWORD, request);
-        companyContext.runAs(user.getCompanyId(), () ->
-                auditService.recordAuditEvent(AuditEventType.TOTP_ENROLLED, user.getUserAccountId(), null, null));
         return recoveryCodes;
     }
 

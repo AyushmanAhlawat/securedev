@@ -83,6 +83,16 @@ public class Company {
         this.createdAt = Instant.now();
     }
 
+    /** Settings: name and details (the slug never changes; people type it to sign in). */
+    public void updateDetails(String newName, String newBusinessType, String newCountry, String newTimeZone,
+                              String newTeamSize) {
+        this.name = newName;
+        this.businessType = newBusinessType;
+        this.country = newCountry;
+        this.timeZone = newTimeZone;
+        this.teamSize = newTeamSize;
+    }
+
     public void skipTeamInvite(Instant now) {
         if (teamInviteSkippedAt == null) {
             this.teamInviteSkippedAt = now;

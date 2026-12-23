@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import type { Project } from "@/api/projects";
 
 export type WorkspaceStatus = "NONE" | "PREPARING" | "READY" | "RUNNING" | "STOPPED" | "FAILED";
 
@@ -56,3 +57,9 @@ export const homeApi = {
   /** Updates (default-branch changes and announcements) read up to this id. */
   markUpdatesRead: (upToId: number) => api.post<{ unreadCount: number }>("/api/v1/me/notifications/read", { upToId }),
 };
+
+/** What the project access dialog needs from a Home project row. */
+export function toProject(project: HomeProject): Project {
+  return { sharedProjectId: project.projectId, githubRepoFullName: project.name, defaultBranchName: project.defaultBranch,
+    myProjectMemberRole: project.myRole ?? "MEMBER", mySharedFolderPath: project.folder, sharedProjectStatus: project.status };
+}
