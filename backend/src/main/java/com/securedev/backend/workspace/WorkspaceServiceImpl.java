@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -85,6 +86,31 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         projectAccessPolicy.requireProjectAccess(
                 actingUserAccountId, workspace.getSharedProject().getSharedProjectId());
         return WorkspaceResponse.from(workspace);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WorkspaceAccessState> listWorkspaceAccessOfUser(Long userAccountId) {
+        return workspaceRepository.findAllOfUser(companyContext.requireCompanyId(), userAccountId).stream()
+                .map(workspace -> {
+                    Long sharedProjectId = workspace.getSharedProject().getSharedProjectId();
+                    WorkspaceAccessState.Access access;
+                    try {
+                        access = projectAccessPolicy.requireProjectMembership(userAccountId, sharedProjectId)
+                                .canWriteCode() ? WorkspaceAccessState.Access.WRITE : WorkspaceAccessState.Access.READ_ONLY;
+                    } catch (ResponseStatusException noAccess) {
+                        access = WorkspaceAccessState.Access.NONE;
+                    }
+                    return new WorkspaceAccessState(workspace.getWorkspaceId(), sharedProjectId, access);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasWorkspaceInProject(Long sharedProjectId, Long userAccountId) {
+        return workspaceRepository.findWorkspaceOfUserInProject(companyContext.requireCompanyId(), sharedProjectId,
+                userAccountId).isPresent();
     }
 
     @Override

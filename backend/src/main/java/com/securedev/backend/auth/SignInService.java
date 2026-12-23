@@ -94,7 +94,8 @@ public class SignInService {
 
         Optional<Company> company = companyRepository.findBySlug(cleanSlug).filter(Company::isActive);
         Optional<UserAccount> user = company.flatMap(found ->
-                userAccountRepository.findByCompanyIdAndEmailIgnoreCase(found.getCompanyId(), cleanEmail));
+                userAccountRepository.findByCompanyIdAndEmailIgnoreCase(found.getCompanyId(), cleanEmail)
+                        .filter(UserAccount::isActive)); // Feature O3: removed members cannot sign in
         String passwordHash = user.map(UserAccount::getPasswordHash).orElse(null);
         boolean passwordMatches = passwordEncoder.matches(password == null ? "" : password,
                 passwordHash != null ? passwordHash : standInPasswordHash) && passwordHash != null;
@@ -155,7 +156,8 @@ public class SignInService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, TICKET_EXPIRED_MESSAGE));
         companyContext.runAs(mfaTicket.companyId(), () -> {
             UserAccount account = userAccountRepository.findByCompanyIdAndUserAccountId(mfaTicket.companyId(),
-                    mfaTicket.userAccountId()).filter(UserAccount::hasConfirmedTotp).orElse(null);
+                    mfaTicket.userAccountId()).filter(UserAccount::hasConfirmedTotp).filter(UserAccount::isActive)
+                    .orElse(null);
             Instant now = clock.instant();
             if (account == null || account.isLockedAt(now)) {
                 mfaTicketStore.consume(ticket);
@@ -196,7 +198,8 @@ public class SignInService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, TICKET_EXPIRED_MESSAGE));
         companyContext.runAs(mfaTicket.companyId(), () -> {
             UserAccount account = userAccountRepository.findByCompanyIdAndUserAccountId(mfaTicket.companyId(),
-                    mfaTicket.userAccountId()).filter(found -> !found.hasConfirmedTotp()).orElse(null);
+                    mfaTicket.userAccountId()).filter(found -> !found.hasConfirmedTotp()).filter(UserAccount::isActive)
+                    .orElse(null);
             Instant now = clock.instant();
             if (account == null || account.isLockedAt(now)) {
                 mfaTicketStore.consume(ticket);

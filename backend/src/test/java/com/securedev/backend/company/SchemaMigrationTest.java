@@ -72,8 +72,9 @@ class SchemaMigrationTest {
         assertEquals(List.of("INVITED", "INVITED"), jdbc.queryForList(
                 "SELECT user_status FROM user_accounts ORDER BY user_account_id", String.class));
         assertEquals(List.of(1), jdbc.queryForList("SELECT attempt_number FROM workspace_setup_runs", Integer.class));
-        // V4: whoever owns a project owns the company it moved into; the others are members; no one has a password.
-        assertEquals(List.of("OWNER", "MEMBER"), jdbc.queryForList(
+        // V4: whoever owns a project owns the company it moved into; the others are members (V6: DEVELOPER);
+        // no one has a password.
+        assertEquals(List.of("OWNER", "DEVELOPER"), jdbc.queryForList(
                 "SELECT company_role FROM user_accounts ORDER BY user_account_id", String.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_accounts WHERE password_hash IS NOT NULL "
                 + "OR totp_secret_encrypted IS NOT NULL OR failed_login_count <> 0", Integer.class));
@@ -103,6 +104,37 @@ class SchemaMigrationTest {
                 + "owner_user_account_id, company_id, shared_project_status) "
                 + "VALUES (CURRENT_TIMESTAMP, 'main', 'demo', 'acme', ?, ?, 'ACTIVE')",
                 otherUserId, otherCompanyId);
+        // V6: roles are the four built-ins or CUSTOM; MEMBER is gone; REMOVED is a status; invite tokens are unique.
+        assertThrows(Exception.class, () -> jdbc.update(
+                "UPDATE user_accounts SET company_role = 'MEMBER' WHERE user_account_id = 1"));
+        jdbc.update("UPDATE user_accounts SET user_status = 'REMOVED' WHERE user_account_id = ?", otherUserId);
+        jdbc.update("INSERT INTO company_roles (company_id, role_name, created_at, updated_at) "
+                + "VALUES (?, 'Recruiter', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", companyId);
+        Long roleId = jdbc.queryForObject("SELECT company_role_id FROM company_roles", Long.class);
+        jdbc.update("INSERT INTO company_role_permissions (company_role_id, permission_key) VALUES (?, 'members.invite')",
+                roleId);
+        jdbc.update("UPDATE user_accounts SET company_role = 'CUSTOM', custom_role_id = ? WHERE user_account_id = 2",
+                roleId);
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO company_roles (company_id, role_name, created_at, "
+                + "updated_at) VALUES (?, 'Recruiter', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", companyId));
+        String insertInvite = "INSERT INTO invites (company_id, email, company_role, custom_role_id, token_hash, "
+                + "invite_status, invited_by_user_account_id, created_at, expires_at, last_sent_at, send_count) "
+                + "VALUES (?, 'a@example.com', 'CUSTOM', ?, 'same-hash', 'PENDING', 1, CURRENT_TIMESTAMP, "
+                + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)";
+        jdbc.update(insertInvite, companyId, roleId);
+        assertThrows(Exception.class, () -> jdbc.update(insertInvite, companyId, roleId));
+        jdbc.update("INSERT INTO invite_project_access (invite_id, shared_project_id, shared_folder_path) "
+                + "SELECT invite_id, 1, 'src' FROM invites");
+        assertThrows(Exception.class, () -> jdbc.update("DELETE FROM company_roles WHERE company_role_id = ?", roleId));
+        jdbc.update("UPDATE user_accounts SET company_role = 'DEVELOPER', custom_role_id = NULL WHERE user_account_id = 2");
+        jdbc.update("DELETE FROM company_roles WHERE company_role_id = ?", roleId); // an old invite does not block it
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM company_role_permissions", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM invites WHERE custom_role_id IS NULL", Integer.class));
+
+        // V7 (G-O4): a delivery's reason is its outcome reason.
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM github_webhook_deliveries WHERE delivery_id = 'd-1' "
+                + "AND outcome_reason IS NULL", Integer.class));
+
         // An installation belongs to one company only.
         assertThrows(Exception.class, () -> jdbc.update("INSERT INTO github_installations (github_installation_id, "
                 + "company_id, account_login, installation_status, linked_at) VALUES (77, ?, 'acme', 'ACTIVE', "

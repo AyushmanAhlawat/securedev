@@ -23,6 +23,11 @@ import { HomePage } from "@/pages/home-page";
 import { WorkspacePage } from "@/pages/workspace-page";
 import { OnboardingGithubPage } from "@/pages/onboarding-github-page";
 import { OnboardingGithubDonePage } from "@/pages/onboarding-github-done-page";
+import { InviteAcceptPage } from "@/pages/invite-accept-page";
+import { SettingsMembersPage } from "@/pages/settings-members-page";
+import { SettingsRolesPage } from "@/pages/settings-roles-page";
+import { INVITE_ACCEPT_COPY } from "@/data/team-copy";
+import { SIGN_UP_AUTHENTICATOR_STEP } from "@/data/auth-copy";
 import { OnboardingRepositoriesPage } from "@/pages/onboarding-repositories-page";
 import { OnboardingInvitePage } from "@/pages/onboarding-invite-page";
 import { OnboardingPendingPage } from "@/pages/onboarding-pending-page";
@@ -50,11 +55,16 @@ export const routes: RouteObject[] = [
       { path: appConfig.routes.signUp, element: <SignUpPage /> },
       { path: appConfig.routes.verifyEmail, element: <VerifyEmailPage /> },
       { path: appConfig.routes.companyDetails, element: <CompanyDetailsPage /> },
-      { path: appConfig.routes.authenticator, element: <AuthenticatorPage /> },
+      { path: appConfig.routes.authenticator, element: <AuthenticatorPage step={SIGN_UP_AUTHENTICATOR_STEP} /> },
+      // Sign-in of an account without an authenticator (after the email code): no sign-up steps.
+      { path: appConfig.routes.signInAuthenticator, element: <AuthenticatorPage /> },
       { path: appConfig.routes.forgotPassword, element: <ForgotPasswordPage /> },
       { path: appConfig.routes.resetPassword, element: <ResetPasswordPage /> },
       // The GitHub window's last page: no data, only a result code to the SecureDev window (outside the gate).
       { path: appConfig.routes.onboardingGithubDone, element: <OnboardingGithubDonePage /> },
+      // Accepting an invite: not signed in yet (public); the authenticator page is the sign-up one.
+      { path: appConfig.routes.inviteAccept, element: <InviteAcceptPage /> },
+      { path: appConfig.routes.inviteAuthenticator, element: <AuthenticatorPage step={INVITE_ACCEPT_COPY.authenticatorStep} /> },
       {
         // Every signed-in page: GET /api/v1/me first; signed out → sign-in; onboarding not finished → its step.
         element: <SignedInGate />,
@@ -65,6 +75,8 @@ export const routes: RouteObject[] = [
           { path: appConfig.routes.onboardingPending, element: <OnboardingPendingPage /> },
           { path: `${appConfig.routes.onboardingPrefix}/*`, element: null },
           { path: appConfig.routes.home, element: <HomePage /> },
+          { path: appConfig.routes.settingsMembers, element: <SettingsMembersPage /> },
+          { path: appConfig.routes.settingsRoles, element: <SettingsRolesPage /> },
           { path: `${appConfig.routes.workspace}/:projectId`, element: <WorkspacePage /> },
         ],
       },

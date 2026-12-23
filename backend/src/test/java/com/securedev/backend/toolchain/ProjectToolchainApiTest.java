@@ -96,7 +96,7 @@ class ProjectToolchainApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("tc-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("tc-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("tc-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -133,7 +133,7 @@ class ProjectToolchainApiTest {
                 .andExpect(jsonPath("$.approvedVersions.rust[0]").value("stable"));
         putToolchains("{\"toolchains\":[{\"tool\":\"node\",\"version\":\"22\"}],\"tauriImageEnabled\":false}")
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can change the toolchains"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow changing the toolchains"));
 
         signInAs(registerUser("tc-stranger-" + UUID.randomUUID().toString().substring(0, 8)));
         mockMvc.perform(get("/api/v1/projects/{id}/toolchains", sharedProjectId))
@@ -221,6 +221,10 @@ class ProjectToolchainApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

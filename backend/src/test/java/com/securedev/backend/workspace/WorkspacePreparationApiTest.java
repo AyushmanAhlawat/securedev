@@ -101,7 +101,7 @@ class WorkspacePreparationApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = testTenants.user(companyId, 
+        ownerUserAccount = testTenants.owner(companyId, 
                 NEXT_GITHUB_USER_ID.incrementAndGet(), "e-owner-" + uniqueSuffix, null);
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(ownerUserAccount.getUserAccountId());
 

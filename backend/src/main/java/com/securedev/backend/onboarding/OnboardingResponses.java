@@ -8,7 +8,8 @@ public final class OnboardingResponses {
     private OnboardingResponses() {
     }
 
-    public record MeResponse(MeUser user, MeCompany company, String role, List<String> permissions,
+    /** @param roleName the built-in role's name or the custom role's name */
+    public record MeResponse(MeUser user, MeCompany company, String role, String roleName, List<String> permissions,
                              Onboarding onboarding) {
     }
 

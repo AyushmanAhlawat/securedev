@@ -1,5 +1,7 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.audit.AuditService;
 import com.securedev.backend.audit.dto.AuditEventResponse;
 import com.securedev.backend.user.CurrentUserProvider;
@@ -24,10 +26,13 @@ public class ProjectAuditEventController {
     private final ProjectAccessPolicy projectAccessPolicy;
     private final AuditService auditService;
     private final CurrentUserProvider currentUserProvider;
+    private final PermissionService permissionService;
 
     public ProjectAuditEventController(ProjectAccessPolicy projectAccessPolicy,
                                        AuditService auditService,
-                                       CurrentUserProvider currentUserProvider) {
+                                       CurrentUserProvider currentUserProvider,
+                                       PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.projectAccessPolicy = projectAccessPolicy;
         this.auditService = auditService;
         this.currentUserProvider = currentUserProvider;
@@ -41,10 +46,9 @@ public class ProjectAuditEventController {
 
         // 404 if not a member at all (hides the project), 403 if a member but not the owner.
         // Membership only: the owner can still read why a disabled project was disabled.
-        ProjectAccessGrant projectAccessGrant =
-                projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the project owner can view the audit log");
+        projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId, Permission.AUDIT_VIEW)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow viewing the audit log");
         }
 
         int safeAuditEventCount = Math.max(1, Math.min(limit, MAX_AUDIT_EVENT_COUNT));

@@ -1,15 +1,13 @@
 import { LogOut } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { authApi } from "@/api/auth";
 import { Button } from "@/components/ui/button";
-import { appConfig } from "@/config";
+import { MENU_COPY } from "@/data/team-copy";
+import { useSignOut } from "@/lib/use-sign-out";
 
-/** Ends the session on the server (POST /auth/logout), then the sign-in page — even if the call fails. */
+/** Ends the session on the server, then the sign-in page (onboarding pages). */
 export function SignOutButton() {
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   return (
-    <Button variant="ghost" size="icon" aria-label="Sign out"
-            onClick={() => authApi.signOut().finally(() => navigate(appConfig.routes.signIn, { replace: true }))}>
+    <Button variant="ghost" size="icon" aria-label={MENU_COPY.signOut} onClick={signOut}>
       <LogOut />
     </Button>
   );

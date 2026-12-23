@@ -111,7 +111,7 @@ public class WorkspaceTerminalWebSocketHandler extends AbstractWebSocketHandler 
     private void openShell(String terminalSessionId, WebSocketSession safeWebSocketSession,
                            TerminalTicketGrant terminalTicketGrant) {
         try {
-            RunningWorkspaceContainer runningWorkspaceContainer = workspaceContainerService.ensureWorkspaceContainerRunning(
+            RunningWorkspaceContainer runningWorkspaceContainer = workspaceContainerService.ensureTerminalContainerRunning(
                     terminalTicketGrant.userAccountId(), terminalTicketGrant.workspaceId());
             TerminalOutputSender terminalOutputSender = new TerminalOutputSender(terminalSessionId, safeWebSocketSession,
                     inputGatesByTerminalSessionId.get(terminalSessionId));

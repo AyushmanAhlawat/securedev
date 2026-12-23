@@ -26,3 +26,4 @@ dist-ssr
 # Local env values (never committed)
 .env
 .env.*
+!.env.example

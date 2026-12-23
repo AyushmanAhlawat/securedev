@@ -1,5 +1,7 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.githubapp.GithubInstallationStatus;
 import com.securedev.backend.githubapp.GithubInstallationRepository;
 import com.securedev.backend.company.CompanyContext;
@@ -39,6 +41,7 @@ public class SharedProjectServiceImpl implements SharedProjectService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final CompanyContext companyContext;
     private final GithubInstallationRepository githubInstallationRepository;
+    private final PermissionService permissionService;
 
     public SharedProjectServiceImpl(SharedProjectRepository sharedProjectRepository,
                                     ProjectMemberRepository projectMemberRepository,
@@ -48,7 +51,9 @@ public class SharedProjectServiceImpl implements SharedProjectService {
                                     AuditService auditService,
                                     ApplicationEventPublisher applicationEventPublisher,
                                     CompanyContext companyContext,
-                                    GithubInstallationRepository githubInstallationRepository) {
+                                    GithubInstallationRepository githubInstallationRepository,
+                                    PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.githubInstallationRepository = githubInstallationRepository;
         this.companyContext = companyContext;
         this.sharedProjectRepository = sharedProjectRepository;
@@ -81,6 +86,10 @@ public class SharedProjectServiceImpl implements SharedProjectService {
         }
 
         UserAccount ownerUserAccount = userAccountService.getUserAccountById(companyContext.requireCompanyId(), actingUserAccountId);
+        // Feature O3: turning a repository into a project needs projects.create.
+        if (!permissionService.has(ownerUserAccount, Permission.PROJECTS_CREATE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow connecting repositories");
+        }
 
         // 1. The SecureDev GitHub App must be installed on this repo.
         Long githubAppInstallationId = githubAppClient

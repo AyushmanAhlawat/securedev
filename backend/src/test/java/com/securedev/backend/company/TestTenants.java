@@ -1,5 +1,7 @@
 package com.securedev.backend.company;
 
+import com.securedev.backend.user.CompanyRole;
+
 import com.securedev.backend.githubapp.GithubInstallation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
@@ -46,6 +48,13 @@ public class TestTenants {
                 .setParameter("id", githubInstallationId).executeUpdate();
         entityManager.persist(new GithubInstallation(githubInstallationId, companyId, "test-owner", null,
                 Instant.now()));
+    }
+
+    /** Feature O3: a company OWNER (e.g. the person who connects the test's projects). */
+    public UserAccount owner(Long companyId, Long githubUserId, String githubLogin, String displayName) {
+        UserAccount owner = new UserAccount(companyId, githubUserId, githubLogin, displayName);
+        owner.assignRole(CompanyRole.OWNER, null);
+        return userAccountRepository.save(owner);
     }
 
     public UserAccount user(Long companyId, Long githubUserId, String githubLogin, String displayName) {

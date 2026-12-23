@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi, type TotpConfirmed, type TotpEnrolment } from "@/api/auth";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
@@ -15,7 +15,7 @@ import { useApiAction } from "@/lib/use-api-action";
  * Sign-up, step 4 of 4: add SecureDev to an authenticator app, confirm one code, then the recovery codes — shown
  * once, kept only in this page's memory (never stored), gone when the user continues.
  */
-export function AuthenticatorPage() {
+export function AuthenticatorPage({ step }: { step?: { current: number; total: number } }) {
   const navigate = useNavigate();
   const enrol = useApiAction(authApi.enrolTotp);
   const confirm = useApiAction(authApi.confirmTotp);
@@ -24,11 +24,14 @@ export function AuthenticatorPage() {
   const [code, setCode] = useState("");
   const [savedCodes, setSavedCodes] = useState(false);
   const runEnrol = enrol.run;
+  // Asked once per page, also when React StrictMode runs effects twice in development (the server would show the
+  // same pending key anyway; one request is simply cleaner).
+  const enrolStarted = useRef(false);
 
   useEffect(() => {
-    let current = true;
-    runEnrol().then((result) => { if (current && result.ok) setEnrolment(result.value); });
-    return () => { current = false; };
+    if (enrolStarted.current) return;
+    enrolStarted.current = true;
+    runEnrol().then((result) => { if (result.ok) setEnrolment(result.value); });
   }, [runEnrol]);
 
   async function submit(event: FormEvent) {
@@ -39,7 +42,7 @@ export function AuthenticatorPage() {
 
   if (confirmed) {
     return (
-      <AuthLayout step={{ current: 4, total: 4 }} title="Save your recovery codes"
+      <AuthLayout step={step} title="Save your recovery codes"
                   subtitle="Each code works once if you lose your phone. They are shown only now.">
         <ul className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-panel p-4 font-mono text-sm">
           {confirmed.recoveryCodes.map((recoveryCode) => <li key={recoveryCode} className="select-all">{recoveryCode}</li>)}
@@ -57,7 +60,7 @@ export function AuthenticatorPage() {
   }
 
   return (
-    <AuthLayout step={{ current: 4, total: 4 }} title="Set up your authenticator"
+    <AuthLayout step={step} title="Set up your authenticator"
                 subtitle="Every sign-in asks for a code from this app.">
       {enrol.pending && <p className="text-sm text-muted">Preparing your setup key…</p>}
       <ApiErrorNotice error={enrol.error} />

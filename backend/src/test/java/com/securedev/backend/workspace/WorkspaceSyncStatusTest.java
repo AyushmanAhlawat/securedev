@@ -140,7 +140,7 @@ class WorkspaceSyncStatusTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("ks-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("ks-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("ks-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -225,6 +225,10 @@ class WorkspaceSyncStatusTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

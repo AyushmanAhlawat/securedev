@@ -79,7 +79,7 @@ class ProjectAnnouncementApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("pa-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("pa-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("pa-member-" + uniqueSuffix);
         strangerUserAccount = registerUser("pa-stranger-" + uniqueSuffix);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -151,7 +151,7 @@ class ProjectAnnouncementApiTest {
 
         signInAs(memberUserAccount);
         postAnnouncement("{\"title\":\"t\",\"body\":\"b\"}").andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can post announcements"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow you to post announcements"));
         mockMvc.perform(delete("/api/v1/projects/{id}/announcements/{aid}", sharedProjectId, announcementId))
                 .andExpect(status().isForbidden());
 
@@ -205,6 +205,10 @@ class ProjectAnnouncementApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

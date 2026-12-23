@@ -8,8 +8,9 @@ export function onboardingTarget(me: Me): string | null {
   const { nextStep } = me.onboarding;
   if (nextStep === "DONE") return null;
   if (nextStep === "INVITE_TEAM") return routes.onboardingInvite;
-  // Without github.manage the GitHub and repository steps are never shown.
-  if (!me.permissions.includes(appConfig.githubManagePermission)) return routes.onboardingPending;
+  // Connecting needs github.manage, choosing repositories projects.create; without it: "still being set up".
+  const needed = nextStep === "CONNECT_GITHUB" ? appConfig.githubManagePermission : appConfig.projectsCreatePermission;
+  if (!me.permissions.includes(needed)) return routes.onboardingPending;
   return nextStep === "CONNECT_GITHUB" ? routes.onboardingGithub : routes.onboardingRepositories;
 }
 

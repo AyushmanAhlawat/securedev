@@ -1,5 +1,7 @@
 package com.securedev.backend.notification;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -25,11 +27,14 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
     private final ProjectNotificationRepository projectNotificationRepository;
     private final AuditService auditService;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectAnnouncementServiceImpl(ProjectAccessPolicy projectAccessPolicy,
                                           ProjectNotificationRepository projectNotificationRepository,
                                           AuditService auditService,
-                                          CompanyContext companyContext) {
+                                          CompanyContext companyContext,
+                                          PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectAccessPolicy = projectAccessPolicy;
         this.projectNotificationRepository = projectNotificationRepository;
@@ -40,7 +45,7 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
     @Transactional
     public AnnouncementResponse postAnnouncement(Long actingUserAccountId, Long sharedProjectId,
                                                  CreateAnnouncementRequest createAnnouncementRequest) {
-        requireOwner(actingUserAccountId, sharedProjectId, "Only the project owner can post announcements");
+        requirePermitted(actingUserAccountId, sharedProjectId, "Your role does not allow you to post announcements");
         String title = requirePlainText(createAnnouncementRequest.title().strip(), false);
         String body = requirePlainText(createAnnouncementRequest.body().strip(), true);
         ProjectNotification announcement = projectNotificationRepository.save(
@@ -64,7 +69,7 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
     @Override
     @Transactional
     public void deleteAnnouncement(Long actingUserAccountId, Long sharedProjectId, Long announcementId) {
-        requireOwner(actingUserAccountId, sharedProjectId, "Only the project owner can delete announcements");
+        requirePermitted(actingUserAccountId, sharedProjectId, "Your role does not allow you to delete announcements");
         ProjectNotification announcement = projectNotificationRepository.findByCompanyIdAndProjectNotificationId(companyContext.requireCompanyId(), announcementId)
                 .filter(projectNotification -> projectNotification.getSharedProjectId().equals(sharedProjectId)
                         && projectNotification.getNotificationType() == ProjectNotificationType.ANNOUNCEMENT)
@@ -75,9 +80,10 @@ public class ProjectAnnouncementServiceImpl implements ProjectAnnouncementServic
     }
 
     /** 404 for non-members (hides the project), 409 if disabled, 403 for members. */
-    private void requireOwner(Long actingUserAccountId, Long sharedProjectId, String forbiddenMessage) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
+    private void requirePermitted(Long actingUserAccountId, Long sharedProjectId, String forbiddenMessage) {
+        projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SETTINGS_MANAGE)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
         }
     }

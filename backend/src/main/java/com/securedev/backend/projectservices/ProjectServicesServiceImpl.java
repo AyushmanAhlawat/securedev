@@ -1,5 +1,7 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -47,6 +49,7 @@ public class ProjectServicesServiceImpl implements ProjectServicesService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
     private final Clock clock = Clock.systemUTC();
 
     public ProjectServicesServiceImpl(ProjectAccessPolicy projectAccessPolicy,
@@ -59,7 +62,9 @@ public class ProjectServicesServiceImpl implements ProjectServicesService {
                                       AuditService auditService,
                                       ObjectMapper objectMapper,
                                       ApplicationEventPublisher applicationEventPublisher,
-                                      CompanyContext companyContext) {
+                                      CompanyContext companyContext,
+                                      PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectAccessPolicy = projectAccessPolicy;
         this.projectServiceDefinitionRepository = projectServiceDefinitionRepository;
@@ -76,15 +81,16 @@ public class ProjectServicesServiceImpl implements ProjectServicesService {
     @Override
     @Transactional(readOnly = true)
     public ProjectServicesResponse getProjectServices(Long actingUserAccountId, Long sharedProjectId) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
-        return responseFor(sharedProjectId, projectAccessGrant.isOwner());
+        projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
+        return responseFor(sharedProjectId, permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SERVICES_CONFIRM));
     }
 
     @Override
     @Transactional
     public ProjectServicesResponse confirmProjectServices(Long actingUserAccountId, Long sharedProjectId,
                                                           Map<String, Object> rawDefinition) {
-        requireOwner(actingUserAccountId, sharedProjectId, "Only the project owner can confirm project services");
+        requirePermitted(actingUserAccountId, sharedProjectId, "Your role does not allow you to confirm project services");
         ProjectServicesDefinition definition;
         try {
             definition = projectServicesFileReader.readServicesDefinition(rawDefinition);
@@ -112,7 +118,7 @@ public class ProjectServicesServiceImpl implements ProjectServicesService {
     @Override
     @Transactional(readOnly = true)
     public ComposeImportResponse importComposeFile(Long actingUserAccountId, Long sharedProjectId) {
-        requireOwner(actingUserAccountId, sharedProjectId, "Only the project owner can import a compose file");
+        requirePermitted(actingUserAccountId, sharedProjectId, "Your role does not allow you to import a compose file");
         SharedProject sharedProject = sharedProjectRepository.findByCompanyIdAndSharedProjectId(companyContext.requireCompanyId(), sharedProjectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
         if (!repositoryMirrorService.hasRepositoryMirror(sharedProjectId)) {
@@ -224,9 +230,10 @@ public class ProjectServicesServiceImpl implements ProjectServicesService {
 
     // ---------- helpers ----------
 
-    private void requireOwner(Long actingUserAccountId, Long sharedProjectId, String forbiddenMessage) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
+    private void requirePermitted(Long actingUserAccountId, Long sharedProjectId, String forbiddenMessage) {
+        projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SERVICES_CONFIRM)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
         }
     }

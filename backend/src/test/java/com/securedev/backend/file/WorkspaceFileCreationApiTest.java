@@ -141,7 +141,7 @@ class WorkspaceFileCreationApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("c2-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("c2-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("c2-member-" + uniqueSuffix);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
         testTenants.linkGithubInstallation(companyId, 1L);
@@ -211,6 +211,32 @@ class WorkspaceFileCreationApiTest {
 
         assertEquals(List.of("WORKSPACE_FOLDER_CREATED src/components", "WORKSPACE_FILE_CREATED src/components/Button.jsx"),
                 audit("WORKSPACE_F%_CREATED"));
+    }
+
+    @Test
+    void aViewerMayReadTheirWorkspaceButNeverChangeCode() throws Exception {
+        jdbcTemplate.update("UPDATE user_accounts SET company_role = 'VIEWER' WHERE user_account_id = ?",
+                memberUserAccount.getUserAccountId());
+        String readOnly = "Your role can view this project but not change it";
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/files", memberWorkspaceId)).andExpect(status().isOk());
+        createFile(memberWorkspaceId, "src/viewer.js", "x").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(readOnly));
+        mockMvc.perform(post("/api/v1/workspaces/{id}/files/folders", memberWorkspaceId).param("path", "src/viewer"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/workspaces/{id}/files/content", memberWorkspaceId).param("path", "src/App.java")
+                        .header("If-Match", "\"x\"").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"v2\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/workspaces/{id}/branches", memberWorkspaceId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"viewer-branch\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/workspaces/{id}/commits", memberWorkspaceId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"x\",\"paths\":[\"src/App.java\"]}")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/workspaces/{id}/changes/discard", memberWorkspaceId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paths\":[\"src/App.java\"]}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/workspaces/{id}/terminal-sessions", memberWorkspaceId))
+                .andExpect(status().isForbidden());
+        assertFalse(Files.exists(memberWorkTree.resolve("src/viewer.js")));
     }
 
     @Test
@@ -438,6 +464,10 @@ class WorkspaceFileCreationApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

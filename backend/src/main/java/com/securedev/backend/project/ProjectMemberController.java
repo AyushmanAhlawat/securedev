@@ -1,5 +1,6 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.project.dto.ChangeProjectMemberFolderRequest;
 import com.securedev.backend.project.dto.InviteProjectMemberRequest;
 import com.securedev.backend.project.dto.ProjectMemberResponse;
 import com.securedev.backend.user.CurrentUserProvider;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +48,15 @@ public class ProjectMemberController {
     }
 
     /** DELETE /{projectMemberId} → remove access (OWNER only, owner row can't be removed). */
+    @PutMapping("/{projectMemberId}")
+    public ResponseEntity<ProjectMemberResponse> changeProjectMemberFolder(@PathVariable Long sharedProjectId,
+                                                                           @PathVariable Long projectMemberId,
+                                                                           @RequestBody ChangeProjectMemberFolderRequest request) {
+        return ResponseEntity.ok(projectMemberService.changeProjectMemberFolder(
+                currentUserProvider.getCurrentUserAccountId(), sharedProjectId, projectMemberId,
+                request == null ? null : request.sharedFolderPath()));
+    }
+
     @DeleteMapping("/{projectMemberId}")
     public ResponseEntity<Void> removeProjectMember(@PathVariable Long sharedProjectId,
                                                     @PathVariable Long projectMemberId) {

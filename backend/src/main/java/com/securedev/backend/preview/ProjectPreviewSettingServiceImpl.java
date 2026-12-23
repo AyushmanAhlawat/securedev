@@ -1,5 +1,7 @@
 package com.securedev.backend.preview;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -22,11 +24,14 @@ public class ProjectPreviewSettingServiceImpl implements ProjectPreviewSettingSe
     private final AuditService auditService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectPreviewSettingServiceImpl(ProjectAccessPolicy projectAccessPolicy,
                                             SharedProjectRepository sharedProjectRepository, AuditService auditService,
                                             ApplicationEventPublisher applicationEventPublisher,
-                                            CompanyContext companyContext) {
+                                            CompanyContext companyContext,
+                                            PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectAccessPolicy = projectAccessPolicy;
         this.sharedProjectRepository = sharedProjectRepository;
@@ -45,9 +50,10 @@ public class ProjectPreviewSettingServiceImpl implements ProjectPreviewSettingSe
     @Transactional
     public ProjectPreviewSettingResponse setPreviewEnabled(Long actingUserAccountId, Long sharedProjectId,
                                                            boolean previewEnabled) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the project owner can change app preview");
+        projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_PREVIEW_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow changing app preview");
         }
         SharedProject sharedProject = sharedProjectRepository.findByCompanyIdAndSharedProjectId(companyContext.requireCompanyId(), sharedProjectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));

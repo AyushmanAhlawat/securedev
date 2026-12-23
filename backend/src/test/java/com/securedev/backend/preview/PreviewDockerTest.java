@@ -257,7 +257,7 @@ class PreviewDockerTest {
     void projectTwoMembersAndTwoWorkspaceContainers() throws Exception {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
-        ownerUserAccount = registerUser("pd-owner-" + RUN_ID);
+        ownerUserAccount = registerOwner("pd-owner-" + RUN_ID);
         memberUserAccount = registerUser("pd-member-" + RUN_ID);
         otherMemberUserAccount = registerUser("pd-other-" + RUN_ID);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -568,6 +568,10 @@ class PreviewDockerTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

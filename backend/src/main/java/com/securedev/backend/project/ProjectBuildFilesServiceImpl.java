@@ -1,5 +1,7 @@
 package com.securedev.backend.project;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -40,6 +42,7 @@ public class ProjectBuildFilesServiceImpl implements ProjectBuildFilesService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectBuildFilesServiceImpl(ProjectBuildFilesRepository projectBuildFilesRepository,
                                         SharedProjectRepository sharedProjectRepository,
@@ -49,7 +52,9 @@ public class ProjectBuildFilesServiceImpl implements ProjectBuildFilesService {
                                         AuditService auditService,
                                         ApplicationEventPublisher applicationEventPublisher,
                                         PlatformTransactionManager platformTransactionManager,
-                                        CompanyContext companyContext) {
+                                        CompanyContext companyContext,
+                                        PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectBuildFilesRepository = projectBuildFilesRepository;
         this.sharedProjectRepository = sharedProjectRepository;
@@ -71,9 +76,10 @@ public class ProjectBuildFilesServiceImpl implements ProjectBuildFilesService {
     @Override
     public ProjectBuildFilesResponse updateProjectBuildFiles(Long actingUserAccountId, Long sharedProjectId,
                                                              UpdateProjectBuildFilesRequest request) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the project owner can change the build files");
+        projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SETTINGS_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow changing the build files");
         }
         List<String> buildFileNames = requireValidBuildFileNames(request.fileNames());
         SharedProject sharedProject = sharedProjectRepository.findByCompanyIdAndSharedProjectId(companyContext.requireCompanyId(), sharedProjectId)

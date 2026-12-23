@@ -80,7 +80,11 @@ public class UserAccount {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "company_role", nullable = false, length = 20)
-    private CompanyRole companyRole = CompanyRole.MEMBER;
+    private CompanyRole companyRole = CompanyRole.DEVELOPER;
+
+    /** Feature O3: the custom role when companyRole is CUSTOM, else null. */
+    @Column(name = "custom_role_id")
+    private Long customRoleId;
 
     /** Required by JPA. */
     protected UserAccount() {
@@ -108,6 +112,52 @@ public class UserAccount {
         owner.passwordHash = passwordHash;
         owner.companyRole = CompanyRole.OWNER;
         return owner;
+    }
+
+    /** Feature O3: someone who accepted an invite (new account; the authenticator is set up next). */
+    public static UserAccount fromInvite(Long companyId, String name, String email, String passwordHash,
+                                         CompanyRole companyRole, Long customRoleId) {
+        UserAccount member = new UserAccount(companyId, null, null, name);
+        member.email = email;
+        member.passwordHash = passwordHash;
+        member.assignRole(companyRole, customRoleId);
+        return member;
+    }
+
+    /** Feature O3: an existing INVITED account (from GitHub sign-in) accepts its invite: keeps its projects. */
+    public void acceptInvite(String name, String email, String passwordHash, CompanyRole companyRole,
+                             Long customRoleId) {
+        this.displayName = name;
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.userStatus = UserAccountStatus.ACTIVE;
+        assignRole(companyRole, customRoleId);
+    }
+
+    public void assignRole(CompanyRole companyRole, Long customRoleId) {
+        if ((companyRole == CompanyRole.CUSTOM) != (customRoleId != null)) {
+            throw new IllegalArgumentException("A custom role needs its id; a built-in role has none");
+        }
+        this.companyRole = companyRole;
+        this.customRoleId = customRoleId;
+    }
+
+    /** Feature O3: out of the company; a built-in role so a custom role can still be deleted later. */
+    public void markRemoved() {
+        this.userStatus = UserAccountStatus.REMOVED;
+        this.companyRole = CompanyRole.VIEWER;
+        this.customRoleId = null;
+    }
+
+    /** Feature O3: a removed member invited again sets up a new authenticator. */
+    public void clearAuthenticator() {
+        this.totpSecretEncrypted = null;
+        this.totpConfirmedAt = null;
+        this.totpLastUsedStep = null;
+    }
+
+    public boolean isActive() {
+        return userStatus == UserAccountStatus.ACTIVE;
     }
 
     public void recordSignIn(Instant now) {
@@ -176,4 +226,5 @@ public class UserAccount {
     public String getTotpSecretEncrypted() { return totpSecretEncrypted; }
     public Long getTotpLastUsedStep() { return totpLastUsedStep; }
     public CompanyRole getCompanyRole() { return companyRole; }
+    public Long getCustomRoleId() { return customRoleId; }
 }

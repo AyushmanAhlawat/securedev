@@ -22,4 +22,7 @@ public interface TerminalSessionTicketService {
 
     /** Single use: a second call with the same ticket, an expired or unknown ticket all give empty. */
     Optional<TerminalTicketGrant> redeemTerminalSessionTicket(String ticket);
+
+    /** Feature O3 (O3-G4): unused tickets of this member stop working (removal, loss of write access). */
+    int discardTicketsOfUser(Long companyId, Long userAccountId);
 }

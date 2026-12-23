@@ -70,4 +70,7 @@ public interface WorkspaceContainerService {
      * @return how many were removed
      */
     int removeOrphanedWorkspaceNetworks();
+
+    /** Feature O3: the same, for a terminal: only roles that may change code (403 for read-only access). */
+    RunningWorkspaceContainer ensureTerminalContainerRunning(Long actingUserAccountId, String workspaceId);
 }

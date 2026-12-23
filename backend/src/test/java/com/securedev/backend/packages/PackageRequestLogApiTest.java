@@ -143,7 +143,7 @@ class PackageRequestLogApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("pr-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("pr-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("pr-member-" + uniqueSuffix);
         strangerUserAccount = registerUser("pr-stranger-" + uniqueSuffix);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -234,7 +234,7 @@ class PackageRequestLogApiTest {
         signInAs(memberUserAccount);
         mockMvc.perform(get("/api/v1/projects/{id}/package-requests", sharedProjectId))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can see package requests"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow seeing package requests"));
         signInAs(strangerUserAccount);
         mockMvc.perform(get("/api/v1/projects/{id}/package-requests", sharedProjectId)).andExpect(status().isNotFound());
     }
@@ -317,6 +317,10 @@ class PackageRequestLogApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

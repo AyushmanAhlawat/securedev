@@ -1,5 +1,7 @@
 package com.securedev.backend.packages;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.packages.dto.PackageRequestResponse;
 import com.securedev.backend.project.ProjectAccessGrant;
@@ -23,11 +25,14 @@ public class PackageRequestServiceImpl implements PackageRequestService {
     private final WorkspacePackageRequestRepository workspacePackageRequestRepository;
     private final UserAccountService userAccountService;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public PackageRequestServiceImpl(ProjectAccessPolicy projectAccessPolicy,
                                      WorkspacePackageRequestRepository workspacePackageRequestRepository,
                                      UserAccountService userAccountService,
-                                     CompanyContext companyContext) {
+                                     CompanyContext companyContext,
+                                     PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectAccessPolicy = projectAccessPolicy;
         this.workspacePackageRequestRepository = workspacePackageRequestRepository;
@@ -36,10 +41,9 @@ public class PackageRequestServiceImpl implements PackageRequestService {
 
     @Override
     public List<PackageRequestResponse> listProjectPackageRequests(Long actingUserAccountId, Long sharedProjectId) {
-        ProjectAccessGrant projectAccessGrant =
-                projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the project owner can see package requests");
+        projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId, Permission.AUDIT_VIEW)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow seeing package requests");
         }
         Map<Long, String> githubLoginsByUser = new HashMap<>();
         return workspacePackageRequestRepository

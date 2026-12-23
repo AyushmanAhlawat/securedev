@@ -115,7 +115,7 @@ class DefaultBranchUpdatedEventTest {
     void projectWithAMirror() {
         companyId = testTenants.newCompanyId();
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        UserAccount ownerUserAccount = testTenants.user(companyId, 
+        UserAccount ownerUserAccount = testTenants.owner(companyId, 
                 NEXT_GITHUB_USER_ID.incrementAndGet(), "k-owner-" + uniqueSuffix, null);
         installationId = ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE);
         SharedProject newProject = new SharedProject(REPO_OWNER, "k-app-" + uniqueSuffix, "main", ownerUserAccount);

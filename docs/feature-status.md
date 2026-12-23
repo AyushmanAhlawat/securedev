@@ -27,7 +27,7 @@ results. The suite was not re-run for this report.
 | D GitHub App installation tokens | Done | `b7a27cc` | githubapp tests | per-company installation | O4 |
 | E Mirrors, bounded workers, virtual threads | Done | `b7a27cc` | mirror service tests | — | — |
 | F Branches, commits, push, PRs | Done | `b7a27cc` | `WorkspaceChangeApiTest` and others | F-FU2 (live check), error-body decision | live check in O5 |
-| G Webhooks | Done | `b7a27cc` | webhook API/processing tests | G-O4 (`failure_reason` naming), G-FU1 | O4 (company from installation) |
+| G Webhooks | Done | `b7a27cc` | webhook API/processing tests | G-FU1 (G-O4 done: V7) | O4 (company from installation) |
 | H Anti-leak | Done | `b7a27cc` | anti-leak tests | H-O2 (in-memory limits → J), H-O3 (listings not counted) | J / decision |
 | I Terminal, containers, toolchains, build files | Done | `b7a27cc` | terminal / container / toolchain tests | I2-O4 (slow terminal under fork bomb) | — |
 | K Update from main, notifications, If-Match | Done | `b7a27cc` | sync / notification tests | pending updates in memory, 90-day cleanup (J) | J |

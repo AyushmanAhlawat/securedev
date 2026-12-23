@@ -1,5 +1,7 @@
 package com.securedev.backend.toolchain;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -46,6 +48,7 @@ public class ProjectToolchainServiceImpl implements ProjectToolchainService {
     private final ToolchainProperties toolchainProperties;
     private final TransactionTemplate transactionTemplate;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectToolchainServiceImpl(ProjectToolchainRepository projectToolchainRepository,
                                        ProjectToolchainSettingsRepository projectToolchainSettingsRepository,
@@ -56,7 +59,9 @@ public class ProjectToolchainServiceImpl implements ProjectToolchainService {
                                        AuditService auditService,
                                        ToolchainProperties toolchainProperties,
                                        PlatformTransactionManager platformTransactionManager,
-                                       CompanyContext companyContext) {
+                                       CompanyContext companyContext,
+                                       PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectToolchainRepository = projectToolchainRepository;
         this.projectToolchainSettingsRepository = projectToolchainSettingsRepository;
@@ -79,9 +84,10 @@ public class ProjectToolchainServiceImpl implements ProjectToolchainService {
     @Override
     public ProjectToolchainsResponse updateProjectToolchains(Long actingUserAccountId, Long sharedProjectId,
                                                              UpdateProjectToolchainsRequest request) {
-        ProjectAccessGrant projectAccessGrant = projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the project owner can change the toolchains");
+        projectAccessPolicy.requireProjectAccess(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SETTINGS_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role does not allow changing the toolchains");
         }
         List<ToolchainVersionRequest> requestedToolchains = requireApprovedToolchains(request.toolchains());
         List<ProjectToolchain> confirmedToolchains = new ArrayList<>();

@@ -1,5 +1,7 @@
 package com.securedev.backend.antileak;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.antileak.dto.ProjectAntiLeakSettingsResponse;
 import com.securedev.backend.antileak.dto.UpdateProjectAntiLeakSettingsRequest;
@@ -19,11 +21,14 @@ public class ProjectAntiLeakSettingsServiceImpl implements ProjectAntiLeakSettin
     private final ProjectAccessPolicy projectAccessPolicy;
     private final AuditService auditService;
     private final CompanyContext companyContext;
+    private final PermissionService permissionService;
 
     public ProjectAntiLeakSettingsServiceImpl(ProjectAntiLeakSettingsRepository projectAntiLeakSettingsRepository,
                                               ProjectAccessPolicy projectAccessPolicy,
                                               AuditService auditService,
-                                              CompanyContext companyContext) {
+                                              CompanyContext companyContext,
+                                              PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.companyContext = companyContext;
         this.projectAntiLeakSettingsRepository = projectAntiLeakSettingsRepository;
         this.projectAccessPolicy = projectAccessPolicy;
@@ -42,11 +47,11 @@ public class ProjectAntiLeakSettingsServiceImpl implements ProjectAntiLeakSettin
     @Transactional
     public ProjectAntiLeakSettingsResponse updateProjectAntiLeakSettings(Long actingUserAccountId, Long sharedProjectId,
                                                                          UpdateProjectAntiLeakSettingsRequest request) {
-        ProjectAccessGrant projectAccessGrant =
-                projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
-        if (!projectAccessGrant.isOwner()) {
+        projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
+        if (!permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                Permission.PROJECT_SETTINGS_MANAGE)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only the project owner can change the anti-leak settings");
+                    "Your role does not allow changing the anti-leak settings");
         }
         ProjectAntiLeakSettingsResponse previousSettings = getEffectiveProjectAntiLeakSettings(sharedProjectId);
         ProjectAntiLeakSettings projectAntiLeakSettings = projectAntiLeakSettingsRepository

@@ -102,7 +102,7 @@ class ProjectServicesApiTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = registerUser("ps-owner-" + uniqueSuffix);
+        ownerUserAccount = registerOwner("ps-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("ps-member-" + uniqueSuffix);
         strangerUserAccount = registerUser("ps-stranger-" + uniqueSuffix);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -150,7 +150,7 @@ class ProjectServicesApiTest {
         assertFalse(memberView.contains("npm install"), "nor setup commands");
         assertFalse(memberView.contains("\"env\""), "nor env maps");
         putServices(VALID_DEFINITION).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only the project owner can confirm project services"));
+                .andExpect(jsonPath("$.message").value("Your role does not allow you to confirm project services"));
         signInAs(strangerUserAccount);
         mockMvc.perform(get("/api/v1/projects/{id}/services", sharedProjectId)).andExpect(status().isNotFound());
 
@@ -251,6 +251,10 @@ class ProjectServicesApiTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {

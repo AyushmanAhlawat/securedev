@@ -18,6 +18,16 @@ No history, logs or test output here. Keep under ~150 lines.
   `docs/github-connect-analysis.md`: authorize the App first, user token only in server memory (≤15 min, per sign-in
   session), the page polls the installations, the owner picks one (personal account they own or an org they own,
   O4-G1), re-checked, linked, token discarded. Webhooks find their company via the installation and never link.
+- Roles and permissions (O3): built-in OWNER (all + owners-only), ADMIN (all permissions), DEVELOPER
+  (project.code.write), VIEWER (read-only) in code (`access.BuiltInRoles`); custom roles = name + permissions from the
+  fixed list (`access.Permission`) in `company_roles`. One `PermissionService`: company permissions from the role,
+  project permissions also need membership (or projects.manage); the project OWNER (who connected it) holds every
+  project permission there. Read-only = `ProjectAccessGrant.canWriteCode` false, checked at every code write. Rules:
+  no escalation, only owners manage owners, ≥1 owner. Invites: `/api/v1/invites` (token hash, 7 days, once; token
+  only in bodies/email, never in a server URL); accept → authenticator enrolment (same as sign-up).
+- Local setup: `docs/local-setup.md`; settings templates `backend/.env.example` (a test checks every `${VAR}` is
+  listed and no value looks like a secret) and `frontend/.env.example` (VITE_* is public; lint refuses secret-like
+  names). Browser-only checks are collected in `docs/manual-checks.md`.
 - GitHub App settings that matter: the App must be **public** for other accounts to install it (GitHub shows 404
   otherwise; App settings → Advanced → Make public); organization permission **Members: read-only** is required
   for the org-owner check (O4-G1); user authorization during installation OFF; Setup URL = the frontend's
@@ -77,7 +87,11 @@ No history, logs or test output here. Keep under ~150 lines.
 - **Frontend Part 3** React 19 + Vite + Tailwind v4 import, API module, auth pages on the O2 contract — done (`d0bfe15`).
 - **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
   deferred to O5.
-- **O4 Step A** Onboarding gate, Connect GitHub, choose repositories (V5), mock data removed — checkpoint pending.
+- **O4 Step A** Onboarding gate, Connect GitHub (option A), choose repositories (V5), mock data removed — done.
+- **O3** Roles, permissions, invites (V6), members/roles/invite UI, O3-B1 (authenticator double set-up), O3-G4
+  (removal/downgrade take effect at once), G-O4 (V7 `outcome_reason`), local setup templates — on
+  `feature/o3-roles-invites`, checkpoint pending. Open: re-invite DM Infotech, then remove the legacy GitHub sign-in
+  (`docs/manual-checks.md`).
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -85,7 +99,7 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Open gaps / decisions
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
-- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations); G-O4 rename still open.
+- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations, V6 roles/invites, V7 G-O4 rename).
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).
 - **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.
@@ -120,3 +134,11 @@ No history, logs or test output here. Keep under ~150 lines.
 - C2 leftovers: setup/preview/terminal execs started during a git pause fail (terminal open waits; setup/preview
   execs do not); file operations do not count as container activity (idle stop then restart on the next operation);
   the backend needs Docker at start-up (helper image check); reads are capped at 5 MB.
+- O3-G1: changing a project member's folder in place while they have a workspace (today 409: remove and add again,
+  which deletes their workspace); needs sparse-checkout change that protects uncommitted work.
+- O3-G2: hand a project over to another owner (a member who connected a project cannot be removed until then).
+- O3-G3: `projects.manage` admins may change project settings without joining (today: access yes, settings need
+  membership).
+- Network-dependent tests: the package-gateway Docker tests (tag `network`) need npm and crates.io and can fail when
+  the internet is slow; the gate runs them apart (`-Dgroups=network`) and reports them on their own line. Later: a
+  local registry mirror for tests so they need no internet.

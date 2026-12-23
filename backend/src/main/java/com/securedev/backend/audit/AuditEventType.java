@@ -136,5 +136,27 @@ public enum AuditEventType {
     /** A webhook named an installation no company has linked (system event). Target: "installation #id, event". */
     GITHUB_WEBHOOK_UNKNOWN_INSTALLATION,
     /** The owner chose "do this later" for inviting the team. */
-    ONBOARDING_INVITE_SKIPPED
+    ONBOARDING_INVITE_SKIPPED,
+
+    // ---------- Feature O3: roles, permissions, invites ----------
+    /** A project member's folder changed. Target: "<member> -> <folder|whole project>". */
+    PROJECT_MEMBER_FOLDER_CHANGED,
+    /** An invite was sent. Target: "invite #id: <role>, N project(s)". */
+    INVITE_CREATED,
+    /** An invite was sent again (new link, old one stops). Target: "invite #id". */
+    INVITE_RESENT,
+    /** An invite was revoked. Target: "invite #id". */
+    INVITE_REVOKED,
+    /** An invite was accepted. Target: "invite #id: user #id". */
+    INVITE_ACCEPTED,
+    /** A member's role changed. Target: "user #id: <old> -> <new>". */
+    MEMBER_ROLE_CHANGED,
+    /** A member was removed from the company. Target: "user #id: N project access(es), N session(s)". */
+    MEMBER_REMOVED,
+    /** A custom role was created. Target: "<name>: N permission(s)". */
+    ROLE_CREATED,
+    /** A custom role's name or permissions changed. Target: "<name>: N permission(s)". */
+    ROLE_UPDATED,
+    /** A custom role was deleted. Target: "<name>". */
+    ROLE_DELETED
 }

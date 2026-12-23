@@ -1,16 +1,15 @@
-import type { ReactNode } from "react";
-import { SignOutButton } from "@/components/auth/sign-out-button";
+import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/layout/logo";
 import { ThemeMenu } from "@/components/layout/theme-menu";
-import { UserInitials } from "@/components/ui/user-initials";
+import { UserMenu } from "@/components/layout/user-menu";
+import { InviteDialog } from "@/components/team/invite-dialog";
 import { appConfig } from "@/config";
-import { HOME_COPY } from "@/data/home-copy";
 import { useSignedIn } from "@/lib/signed-in-context";
 
-/** The signed-in app frame: logo, company name, theme, the user's initials and sign-out (all from GET /me). */
+/** The signed-in app frame: logo, company name, theme and the account menu (invite, settings, sign-out). */
 export function AppLayout({ children }: { children: ReactNode }) {
   const { me } = useSignedIn();
-  const name = me.user.displayName || me.user.githubLogin || me.user.email || "";
+  const [inviting, setInviting] = useState(false);
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center gap-4 border-b border-line bg-panel px-4 py-3 sm:px-6">
@@ -18,11 +17,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <span className="truncate text-sm text-muted">{me.company.name}</span>
         <div className="ml-auto flex items-center gap-3">
           <ThemeMenu />
-          <UserInitials name={name} label={HOME_COPY.signedInAs(name)} />
-          <SignOutButton />
+          <UserMenu onInvite={() => setInviting(true)} />
         </div>
       </header>
       <div className="mx-auto max-w-[1440px] p-4 sm:p-6">{children}</div>
+      <InviteDialog open={inviting} onClose={() => setInviting(false)} />
     </div>
   );
 }

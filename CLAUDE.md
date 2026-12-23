@@ -74,6 +74,18 @@
 - Read `docs/project-notes.md` when you need project history or decisions; read a `feature-x-status.md` only
   when working on that feature. Do not import these into CLAUDE.md.
 
+## Git workflow
+- Never commit on main. Each feature step gets its own branch from the latest main: `feature/<step>-<short-name>`
+  (e.g. `feature/o3-roles-invites`), `fix/<short-name>` for bug fixes.
+- Before creating a branch: the working tree must be clean and main up to date with origin/main (`git fetch`; if
+  main is behind, tell Ayushman to run `git pull`; never pull yourself when there are local changes).
+- Commit on the branch only when Ayushman says "commit" (secret check first). Small, focused commits within a step
+  are fine.
+- Never push, merge, rebase main or delete branches. When a step is finished, report the branch name, its commits and
+  the exact commands to push it; Ayushman opens the pull request and merges it on GitHub.
+- After Ayushman says "merged": switch to main, `git pull`, delete the local branch, create the next step's branch.
+- Work found on the wrong branch: STOP and tell Ayushman; never move commits yourself.
+
 ## Security defaults
 - Audit entries: counts, sizes, statuses and durations only. Never file content, command text, env values,
   headers, cookies or tokens.

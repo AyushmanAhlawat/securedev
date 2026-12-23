@@ -22,3 +22,6 @@ export const MFA_METHODS = [
   { id: "emailCode", label: "Email code", field: "Code from your email", inputMode: "numeric", maxLength: 6 },
   { id: "recoveryCode", label: "Recovery code", field: "One of your recovery codes", inputMode: "text", maxLength: 32 },
 ] as const;
+
+/** Sign-up shows "Step 4 of 4" on the authenticator page (invites and sign-in use their own or none). */
+export const SIGN_UP_AUTHENTICATOR_STEP = { current: 4, total: 4 };

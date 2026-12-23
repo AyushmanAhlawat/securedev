@@ -25,6 +25,7 @@ import com.securedev.backend.workspace.Workspace;
 import com.securedev.backend.workspace.WorkspaceRepository;
 import com.securedev.backend.workspace.WorkspaceStatus;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,7 +64,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * downloaded through the gateway from inside a workspace network, and the real importer turns the gateway's
  * access log into rows in workspace_package_requests (and the owner sees them). The Spring context uses the real
  * Docker runtime with its own random instance id; the proxies use "itest" names.
+ * Tagged "network": needs npm and crates.io through the package gateway, so it may fail when the internet is
+ * slow; the gate runs and reports it apart.
  */
+@Tag("network")
 @SpringBootTest
 @AutoConfigureMockMvc
 @EnabledIf("com.securedev.backend.packages.PackageRequestEndToEndDockerTest#dockerWithPackageImagesAvailable")
@@ -163,7 +167,7 @@ class PackageRequestEndToEndDockerTest {
     void realNpmAndCrateDownloadsThroughTheGatewayBecomeRowsTheOwnerSees() throws Exception {
         runtimeForCleanup = workspaceContainerRuntime;
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        UserAccount ownerUserAccount = testTenants.user(companyId, 
+        UserAccount ownerUserAccount = testTenants.owner(companyId, 
                 999_300L + Math.abs(uniqueSuffix.hashCode() % 1000), "e2e-owner-" + uniqueSuffix, null);
         when(currentUserProvider.getCurrentUserAccountId()).thenReturn(ownerUserAccount.getUserAccountId());
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));

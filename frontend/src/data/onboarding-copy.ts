@@ -65,8 +65,10 @@ export const ONBOARDING_COPY = {
   },
   invite: {
     title: "Invite your team",
-    subtitle: "Invitations by email arrive with roles and invites (coming next). You can invite people later from settings.",
+    subtitle: "Each person gets an email with a link. Choose their role and which projects (or folders) they can open. "
+      + "You can always invite people later.",
     later: "Do this later",
+    continue: "Continue to Home",
     pending: "Saving…",
   },
   pending: {

@@ -1,5 +1,7 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.access.Permission;
+import com.securedev.backend.access.PermissionService;
 import com.securedev.backend.project.ProjectAccessPolicy;
 import com.securedev.backend.projectservices.dto.WorkspaceServicesStatusResponse;
 import com.securedev.backend.projectservices.dto.WorkspaceSetupLogResponse;
@@ -28,12 +30,15 @@ public class WorkspaceServicesController {
     private final WorkspaceSetupRunner workspaceSetupRunner;
     private final CurrentUserProvider currentUserProvider;
     private final WorkspaceSetupRerunService workspaceSetupRerunService;
+    private final PermissionService permissionService;
 
     public WorkspaceServicesController(WorkspaceService workspaceService, ProjectAccessPolicy projectAccessPolicy,
                                        WorkspaceServicesRunner workspaceServicesRunner,
                                        WorkspaceSetupRunner workspaceSetupRunner,
                                        CurrentUserProvider currentUserProvider,
-                                       WorkspaceSetupRerunService workspaceSetupRerunService) {
+                                       WorkspaceSetupRerunService workspaceSetupRerunService,
+                                       PermissionService permissionService) {
+        this.permissionService = permissionService;
         this.workspaceSetupRerunService = workspaceSetupRerunService;
         this.workspaceService = workspaceService;
         this.projectAccessPolicy = projectAccessPolicy;
@@ -79,7 +84,9 @@ public class WorkspaceServicesController {
 
     private boolean isProjectOwner(Long actingUserAccountId, Long sharedProjectId) {
         try {
-            return projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId).isOwner();
+            projectAccessPolicy.requireProjectMembership(actingUserAccountId, sharedProjectId);
+            return permissionService.hasProjectPermission(actingUserAccountId, sharedProjectId,
+                    Permission.PROJECT_SERVICES_CONFIRM);
         } catch (ResponseStatusException notAMember) {
             return false;
         }

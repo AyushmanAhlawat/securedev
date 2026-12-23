@@ -102,7 +102,7 @@ class LegacyGithubSignInFlowApiTest {
     void invitedGithubUsersStillWorkThroughTodaysWholeFlow() throws Exception {
         // Like the live data after V3: one company, two GitHub-linked accounts, both INVITED.
         Long companyId = testTenants.newCompanyId();
-        UserAccount owner = testTenants.user(companyId, 7_100_001L, "o1-owner-" + SUFFIX, "Owner");
+        UserAccount owner = testTenants.owner(companyId, 7_100_001L, "o1-owner-" + SUFFIX, "Owner");
         UserAccount member = testTenants.user(companyId, 7_100_002L, "o1-member-" + SUFFIX, null);
         jdbcTemplate.update("UPDATE user_accounts SET user_status = 'INVITED' WHERE company_id = ?", companyId);
         githubAnswersFor(owner, "owner-code");

@@ -75,7 +75,7 @@ public class PasswordResetService {
         companyRepository.findBySlug(cleanSlug).filter(Company::isActive).ifPresent(company ->
                 companyContext.runAs(company.getCompanyId(), () -> userAccountRepository
                         .findByCompanyIdAndEmailIgnoreCase(company.getCompanyId(), cleanEmail)
-                        .filter(user -> user.getPasswordHash() != null)
+                        .filter(user -> user.getPasswordHash() != null && user.isActive())
                         .ifPresent(user -> {
                             Instant now = clock.instant();
                             String token = keyedHasher.newToken(TOKEN_BYTES);

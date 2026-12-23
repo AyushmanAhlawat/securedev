@@ -83,7 +83,7 @@ class GithubWebhookProcessingServiceImplTest {
     void createOwnerAndStubToken() {
         companyId = testTenants.newCompanyId();
         uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        ownerUserAccount = testTenants.user(companyId, 
+        ownerUserAccount = testTenants.owner(companyId, 
                 NEXT_GITHUB_USER_ID.incrementAndGet(), "g-owner-" + uniqueSuffix, null);
         installationId = newInstallationId();
         when(githubAppInstallationTokenProvider.getRepositoryAccessToken(anyLong(), anyString()))
@@ -129,7 +129,7 @@ class GithubWebhookProcessingServiceImplTest {
         GithubWebhookDelivery noMirrorDelivery = awaitFinishedDelivery(
                 deliver("push", pushBody(sharedProject.getGithubRepoFullName(), installationId)));
         assertEquals(GithubWebhookDeliveryStatus.IGNORED, noMirrorDelivery.getStatus());
-        assertTrue(noMirrorDelivery.getFailureReason().startsWith("no mirror yet"));
+        assertTrue(noMirrorDelivery.getOutcomeReason().startsWith("no mirror yet"));
         assertTrue(projectAuditEvents(sharedProject).stream().noneMatch(auditEvent ->
                 auditEvent.getAuditEventType() == AuditEventType.REPOSITORY_MIRROR_REFRESHED));
     }
@@ -231,14 +231,14 @@ class GithubWebhookProcessingServiceImplTest {
 
         GithubWebhookDelivery malformedDelivery = awaitFinishedDelivery(deliver("push", "not json: secret-ish text"));
         assertEquals(GithubWebhookDeliveryStatus.FAILED, malformedDelivery.getStatus());
-        assertEquals("could not process the delivery", malformedDelivery.getFailureReason());
+        assertEquals("could not process the delivery", malformedDelivery.getOutcomeReason());
 
         when(repositoryMirrorService.refreshRepositoryMirror(any(), anyString(), anyString()))
                 .thenThrow(new GitAuthenticationFailedException());
         GithubWebhookDelivery tokenRejectedDelivery = awaitFinishedDelivery(
                 deliver("push", pushBody(sharedProject.getGithubRepoFullName(), installationId)));
         assertEquals(GithubWebhookDeliveryStatus.FAILED, tokenRejectedDelivery.getStatus());
-        assertEquals(GitAuthenticationFailedException.SAFE_MESSAGE, tokenRejectedDelivery.getFailureReason());
+        assertEquals(GitAuthenticationFailedException.SAFE_MESSAGE, tokenRejectedDelivery.getOutcomeReason());
         assertTrue(tokenRejectedDelivery.getProcessedAt() != null);
     }
 
@@ -249,7 +249,7 @@ class GithubWebhookProcessingServiceImplTest {
                 installationBody("deleted", unknownInstallationId)));
 
         assertEquals(GithubWebhookDeliveryStatus.IGNORED, delivery.getStatus());
-        assertEquals("installation not linked to any company", delivery.getFailureReason());
+        assertEquals("installation not linked to any company", delivery.getOutcomeReason());
         List<AuditEvent> systemAudits = testTenants.allRows(AuditEvent.class).stream()
                 .filter(auditEvent -> auditEvent.getAuditEventType() == AuditEventType.GITHUB_WEBHOOK_UNKNOWN_INSTALLATION
                         && ("installation #" + unknownInstallationId + ", installation")
@@ -263,7 +263,7 @@ class GithubWebhookProcessingServiceImplTest {
     void theInstallationNamesItsCompanyAndOtherCompaniesProjectsAreNeverTouched() {
         SharedProject ownProject = createProject("own-" + uniqueSuffix, installationId);
         Long otherCompanyId = testTenants.newCompanyId();
-        UserAccount otherOwner = testTenants.user(otherCompanyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
+        UserAccount otherOwner = testTenants.owner(otherCompanyId, NEXT_GITHUB_USER_ID.incrementAndGet(),
                 "g-other-" + uniqueSuffix, null);
         SharedProject foreignProject = new SharedProject(REPO_OWNER, "foreign-" + uniqueSuffix, "main", otherOwner);
         foreignProject.setGithubAppInstallationId(installationId); // same id, but the installation is not theirs

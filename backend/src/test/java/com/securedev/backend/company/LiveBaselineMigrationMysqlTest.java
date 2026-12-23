@@ -88,7 +88,7 @@ class LiveBaselineMigrationMysqlTest {
         List<String> history = jdbcTemplate.queryForList(
                 "SELECT CONCAT(version, ' ', type, ' ', success) FROM flyway_schema_history ORDER BY installed_rank",
                 String.class);
-        assertEquals(List.of("1 BASELINE 1", "2 SQL 1", "3 SQL 1", "4 SQL 1", "5 SQL 1"), history);
+        assertEquals(List.of("1 BASELINE 1", "2 SQL 1", "3 SQL 1", "4 SQL 1", "5 SQL 1", "6 SQL 1", "7 SQL 1"), history);
         assertEquals(List.of("DM Infotech"), jdbcTemplate.queryForList("SELECT name FROM companies", String.class));
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM user_accounts WHERE company_id IS NULL OR user_status <> 'INVITED'", Integer.class));

@@ -161,7 +161,7 @@ class WorkspaceUpdateFromDefaultBranchTest {
         companyId = testTenants.newCompanyId();
         when(currentUserProvider.getCurrentCompanyId()).thenReturn(companyId);
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
-        UserAccount ownerUserAccount = registerUser("ku-owner-" + uniqueSuffix);
+        UserAccount ownerUserAccount = registerOwner("ku-owner-" + uniqueSuffix);
         memberUserAccount = registerUser("ku-member-" + uniqueSuffix);
         signInAs(ownerUserAccount);
         when(githubAppClient.findRepositoryInstallationId(anyString(), anyString())).thenReturn(Optional.of(1L));
@@ -488,6 +488,10 @@ class WorkspaceUpdateFromDefaultBranchTest {
 
     private UserAccount registerUser(String githubLogin) {
         return testTenants.user(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
+    }
+
+    private UserAccount registerOwner(String githubLogin) {
+        return testTenants.owner(companyId, NEXT_GITHUB_USER_ID.incrementAndGet(), githubLogin, null);
     }
 
     private void signInAs(UserAccount userAccount) {
