@@ -47,6 +47,14 @@ public interface WorkspacePathResolver {
      */
     NewWorkspacePath requireCreatablePath(WorkspaceAccessContext workspaceAccessContext, String relativePath);
 
+    /**
+     * C2 Part 3, for what a RENAME moves or a DELETE removes: a save's checks, and never the workspace folder itself
+     * (400) or a folder member's shared folder itself (403 and ACCESS_DENIED).
+     *
+     * @return the normalized workspace-relative path
+     */
+    String requireMovablePath(WorkspaceAccessContext workspaceAccessContext, String relativePath);
+
     /** The helper found a folder missing that the user may not create: 403 and ACCESS_DENIED, as a save. */
     void denyMissingParent(WorkspaceAccessContext workspaceAccessContext, NewWorkspacePath newWorkspacePath);
 

@@ -1,5 +1,6 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.terminal.WorkspaceWorkTreeGuard;
 import com.securedev.backend.workspace.WorkspaceService;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.audit.AuditEventType;
@@ -43,6 +44,7 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
     private final TaskExecutor workspaceSetupExecutor;
     private final CompanyContext companyContext;
     private final WorkspaceService workspaceService;
+    private final WorkspaceWorkTreeGuard workspaceWorkTreeGuard;
     private final Clock clock = Clock.systemUTC();
     /** At most one run per workspace at a time (the row's RUNNING state is the durable part). */
     private final Set<String> runningWorkspaceIds = ConcurrentHashMap.newKeySet();
@@ -55,8 +57,10 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
                                     @Qualifier(WorkspaceSetupAsyncConfig.WORKSPACE_SETUP_EXECUTOR)
                                     TaskExecutor workspaceSetupExecutor,
                                     CompanyContext companyContext,
-                                    WorkspaceService workspaceService) {
+                                    WorkspaceService workspaceService,
+                                    WorkspaceWorkTreeGuard workspaceWorkTreeGuard) {
         this.workspaceService = workspaceService;
+        this.workspaceWorkTreeGuard = workspaceWorkTreeGuard;
         this.companyContext = companyContext;
         this.projectServicesService = projectServicesService;
         this.projectServicesProperties = projectServicesProperties;
@@ -165,9 +169,12 @@ public class WorkspaceSetupRunnerImpl implements WorkspaceSetupRunner {
                     finish(setupRun, WorkspaceSetupState.TIMED_OUT, commandNumber, null, setupLog.toString(), logTruncated);
                     return;
                 }
-                ContainerCommandResult result = workspaceContainerRuntime.runCommandInContainer(workspaceContainerId,
-                        SETUP_USER, SETUP_WORKING_DIRECTORY, List.of("bash", "-lc", setupCommands.get(index)), remaining,
-                        Math.max(0, maxLogBytes - utf8Length(setupLog)));
+                String command = setupCommands.get(index);
+                int maxOutputBytes = Math.max(0, maxLogBytes - utf8Length(setupLog));
+                // C2 fix: a command never starts while the container is paused for git (never FAILED because of it).
+                ContainerCommandResult result = workspaceWorkTreeGuard.runWhenNotPaused(setupRun.getWorkspaceId(), () ->
+                        workspaceContainerRuntime.runCommandInContainer(workspaceContainerId, SETUP_USER,
+                                SETUP_WORKING_DIRECTORY, List.of("bash", "-lc", command), remaining, maxOutputBytes));
                 logTruncated |= appendCapped(setupLog, result.output(), maxLogBytes) || result.outputTruncated();
                 if (result.timedOut()) {
                     finish(setupRun, WorkspaceSetupState.TIMED_OUT, commandNumber, result.exitCode(), setupLog.toString(), logTruncated);

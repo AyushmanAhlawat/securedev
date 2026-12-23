@@ -64,6 +64,32 @@ class DockerWorkspaceFileHelperChecksTest {
     }
 
     @Test
+    void fileOperationsCountAsWorkspaceActivityAtMostEvery30Seconds() {
+        when(runtime.runFileHelper(anyString(), eq(SELF_TEST), any(), any(), anyInt())).thenReturn(SELF_TEST_OK);
+        when(runtime.runFileHelper(anyString(), eq(List.of("list", ".")), any(), any(), anyInt()))
+                .thenReturn(result(0, "\0"));
+        java.util.concurrent.atomic.AtomicReference<java.time.Instant> now =
+                new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-12-23T10:00:00Z"));
+        java.time.Clock clock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public java.time.Instant instant() { return now.get(); }
+        };
+        fileHelper = new DockerWorkspaceFileHelper(containerService, runtime, new PassThroughWorkTreeGuard(),
+                terminalSessionRegistry, clock);
+
+        fileHelper.listFolder(CONTEXT, "");
+        fileHelper.listFolder(CONTEXT, "");
+        now.set(now.get().plusSeconds(29));
+        fileHelper.listFolder(CONTEXT, "");
+        verify(containerService, times(1)).recordWorkspaceContainerActivity("ws-checks1");
+
+        now.set(now.get().plusSeconds(2));
+        fileHelper.listFolder(CONTEXT, "");
+        verify(containerService, times(2)).recordWorkspaceContainerActivity("ws-checks1");
+    }
+
+    @Test
     void theKernelIsCheckedOnceOnTheFirstRun() {
         when(runtime.runFileHelper(anyString(), eq(SELF_TEST), any(), any(), anyInt())).thenReturn(SELF_TEST_OK);
         when(runtime.runFileHelper(anyString(), eq(List.of("create-file", "a.txt", "0", "1")), any(), any(), anyInt()))

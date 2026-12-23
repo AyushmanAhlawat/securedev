@@ -713,6 +713,9 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
             Thread.currentThread().interrupt();
             throw new WorkspaceContainerRuntimeException("Command was interrupted");
         } catch (DockerException dockerFailure) {
+            if (isPaused(containerId)) {
+                throw new WorkspaceContainerPausedException(); // C2 fix: the caller waits for the git pause and retries
+            }
             throw failure("run command", dockerFailure);
         }
     }
@@ -1041,6 +1044,14 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
     }
 
     /** Logs only what failed and the exception class: Docker's message may contain host paths. */
+    private boolean isPaused(String containerId) {
+        try {
+            return Boolean.TRUE.equals(dockerClient.inspectContainerCmd(containerId).exec().getState().getPaused());
+        } catch (DockerException inspectFailure) {
+            return false;
+        }
+    }
+
     private static WorkspaceContainerRuntimeException failure(String operation, RuntimeException dockerFailure) {
         LOGGER.warn("Docker call failed: {} ({})", operation, dockerFailure.getClass().getSimpleName());
         return new WorkspaceContainerRuntimeException("Docker call failed: " + operation);

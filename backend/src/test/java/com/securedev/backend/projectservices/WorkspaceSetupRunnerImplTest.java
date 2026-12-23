@@ -82,8 +82,35 @@ class WorkspaceSetupRunnerImplTest {
                 logMaxBytes, "service-data", 1.0, 1L, 1, false, false);
         return new WorkspaceSetupRunnerImpl(projectServicesService, properties, inMemoryRepository(),
                 fakeWorkspaceContainerRuntime, auditService, Runnable::run, TestCompanies.fixedContext(companyId),
-                workspaceService);
+                workspaceService, gitPauses);
     }
+
+    /** Like the real guard: one lock per workspace; a "git pause" pauses the container while holding it. */
+    private final java.util.concurrent.locks.ReentrantLock workTreeLock = new java.util.concurrent.locks.ReentrantLock();
+    private final com.securedev.backend.terminal.WorkspaceWorkTreeGuard gitPauses = new com.securedev.backend.terminal.WorkspaceWorkTreeGuard() {
+        @Override
+        public <T> T whileContainerPaused(String workspaceId, java.util.Collection<String> checkedRelativePaths,
+                                          java.util.function.Supplier<T> hostWork) {
+            return withWorkTreeLock(workspaceId, () -> {
+                fakeWorkspaceContainerRuntime.pauseContainer(workspaceContainerId);
+                try {
+                    return hostWork.get();
+                } finally {
+                    fakeWorkspaceContainerRuntime.unpauseContainer(workspaceContainerId);
+                }
+            });
+        }
+
+        @Override
+        public <T> T withWorkTreeLock(String workspaceId, java.util.function.Supplier<T> work) {
+            workTreeLock.lock();
+            try {
+                return work.get();
+            } finally {
+                workTreeLock.unlock();
+            }
+        }
+    };
 
     private void confirm(int version, List<String> setupCommands) {
         confirmed.set(new ConfirmedProjectServices(PROJECT_ID, version, new ProjectServicesDefinition(List.of(),
@@ -112,6 +139,66 @@ class WorkspaceSetupRunnerImplTest {
         assertFalse(setupLog.logTruncated());
         verify(auditService).recordAuditEvent(AuditEventType.WORKSPACE_SETUP_COMPLETED, null, PROJECT_ID,
                 WORKSPACE_ID + ": v1, 2 commands, 0s");
+    }
+
+    @Test
+    void aSetupStartedDuringAGitPauseWaitsForItAndIsNeverFailedByIt() throws Exception {
+        WorkspaceSetupRunnerImpl runner = runner(Duration.ofMinutes(15), 262_144);
+        java.util.concurrent.CountDownLatch paused = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch gitDone = new java.util.concurrent.CountDownLatch(1);
+        Thread git = new Thread(() -> gitPauses.whileContainerPaused(WORKSPACE_ID, List.of(), () -> {
+            paused.countDown();
+            try {
+                gitDone.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        git.start();
+        assertTrue(paused.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(fakeWorkspaceContainerRuntime.isPaused(workspaceContainerId));
+
+        Thread setup = new Thread(() -> runner.startSetupIfNeeded(WORKSPACE_ID, PROJECT_ID, workspaceContainerId));
+        setup.start();
+        setup.join(300);
+        assertTrue(setup.isAlive(), "the first command waits for the pause to end");
+        assertTrue(fakeWorkspaceContainerRuntime.ranCommands().isEmpty(), "nothing started while paused");
+
+        gitDone.countDown();
+        git.join(5_000);
+        setup.join(5_000);
+        assertEquals("SUCCEEDED", runner.setupLog(WORKSPACE_ID).state());
+        assertEquals(2, fakeWorkspaceContainerRuntime.ranCommands().size());
+    }
+
+    @Test
+    void aPauseThatSlipsInBeforeTheStartIsTriedAgainAndTheRetriesAreBounded() {
+        java.util.concurrent.atomic.AtomicInteger starts = new java.util.concurrent.atomic.AtomicInteger();
+        String answer = gitPauses.runWhenNotPaused(WORKSPACE_ID, () -> {
+            if (starts.incrementAndGet() < 3) {
+                throw new com.securedev.backend.runtime.WorkspaceContainerPausedException();
+            }
+            return "ran";
+        });
+        assertEquals("ran", answer);
+        assertEquals(3, starts.get());
+
+        starts.set(0);
+        org.junit.jupiter.api.Assertions.assertThrows(com.securedev.backend.runtime.WorkspaceContainerPausedException.class,
+                () -> gitPauses.runWhenNotPaused(WORKSPACE_ID, () -> {
+                    starts.incrementAndGet();
+                    throw new com.securedev.backend.runtime.WorkspaceContainerPausedException();
+                }));
+        assertEquals(com.securedev.backend.terminal.WorkspaceWorkTreeGuard.MAX_PAUSED_STARTS, starts.get());
+        // Any other failure is not retried.
+        starts.set(0);
+        org.junit.jupiter.api.Assertions.assertThrows(com.securedev.backend.runtime.WorkspaceContainerRuntimeException.class,
+                () -> gitPauses.runWhenNotPaused(WORKSPACE_ID, () -> {
+                    starts.incrementAndGet();
+                    throw new com.securedev.backend.runtime.WorkspaceContainerRuntimeException("gone");
+                }));
+        assertEquals(1, starts.get());
     }
 
     @Test

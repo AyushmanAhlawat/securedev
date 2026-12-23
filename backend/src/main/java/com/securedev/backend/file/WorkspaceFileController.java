@@ -1,7 +1,9 @@
 package com.securedev.backend.file;
 
+import com.securedev.backend.file.dto.FileDeletedResponse;
 import com.securedev.backend.file.dto.FileNode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,11 +19,42 @@ public class WorkspaceFileController {
 
     private final WorkspaceFileService workspaceFileService;
     private final WorkspaceFileCreationService workspaceFileCreationService;
+    private final WorkspaceFileRenameDeleteService workspaceFileRenameDeleteService;
 
     public WorkspaceFileController(WorkspaceFileService workspaceFileService,
-                                   WorkspaceFileCreationService workspaceFileCreationService) {
+                                   WorkspaceFileCreationService workspaceFileCreationService,
+                                   WorkspaceFileRenameDeleteService workspaceFileRenameDeleteService) {
         this.workspaceFileService = workspaceFileService;
         this.workspaceFileCreationService = workspaceFileCreationService;
+        this.workspaceFileRenameDeleteService = workspaceFileRenameDeleteService;
+    }
+
+    /**
+     * Feature C2 Part 3. POST /api/v1/workspaces/{workspaceId}/files/rename?from=src/a.js&to=src/lib/b.js
+     * 200 with the moved file or folder; 409 if the new path exists (never replaced); the new path's folder must exist.
+     */
+    @PostMapping("/rename")
+    public ResponseEntity<FileNode> renameWorkspacePath(
+            @PathVariable String workspaceId,
+            @RequestParam(name = "from") String fromRelativePath,
+            @RequestParam(name = "to") String toRelativePath
+    ) {
+        return WorkspaceFileResponseHeaders.okWithoutCaching(
+                workspaceFileRenameDeleteService.renamePath(workspaceId, fromRelativePath, toRelativePath));
+    }
+
+    /**
+     * Feature C2 Part 3. DELETE /api/v1/workspaces/{workspaceId}/files?path=src/old&recursive=true
+     * A file or an empty folder; a folder with entries only with recursive=true (409 otherwise).
+     */
+    @DeleteMapping
+    public ResponseEntity<FileDeletedResponse> deleteWorkspacePath(
+            @PathVariable String workspaceId,
+            @RequestParam(name = "path") String relativePath,
+            @RequestParam(name = "recursive", defaultValue = "false") boolean recursive
+    ) {
+        return WorkspaceFileResponseHeaders.okWithoutCaching(
+                workspaceFileRenameDeleteService.deletePath(workspaceId, relativePath, recursive));
     }
 
     /**

@@ -2,6 +2,7 @@ package com.securedev.backend.file;
 
 import com.securedev.backend.file.dto.FileContentResponse;
 import com.securedev.backend.file.dto.FileNode;
+import com.securedev.backend.workspace.WorkspaceAccessContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
@@ -161,6 +163,66 @@ class DockerWorkspaceFileHelperTest {
     }
 
     /** (e) cost per operation through docker-java, and the first operation on a stopped container. */
+    @Test
+    void renameMovesWithoutReplacingAndNeverMovesALink() throws IOException {
+        Path workTree = fixture.workTree;
+        Files.createDirectories(workTree.resolve("src/lib"));
+        Files.writeString(workTree.resolve("src/lib/a.js"), "a");
+        Files.writeString(workTree.resolve("src/b.js"), "b");
+
+        assertEquals("src/lib2", fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/lib", "src/lib2").path());
+        assertEquals("a", Files.readString(workTree.resolve("src/lib2/a.js")));
+        assertEquals(FileType.FILE, fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/b.js", "src/lib2/b.js").type());
+        Files.writeString(workTree.resolve("src/c.js"), "c");
+        assertStatus(409, () -> fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/c.js", "src/lib2/a.js"));
+        assertEquals("a", Files.readString(workTree.resolve("src/lib2/a.js")), "never replaced");
+        assertStatus(404, () -> fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/c.js", "src/none/c.js"));
+        assertStatus(409, () -> fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/c.js", "src/App.java/c.js"));
+
+        Files.createSymbolicLink(workTree.resolve("src/link"), fixture.outsideFolder);
+        assertStatus(400, () -> fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/link", "src/moved"));
+        assertStatus(400, () -> fixture.renameDeleteService.renamePath(fixture.workspaceId, "src/c.js", "src/link/c.js"));
+        assertTrue(Files.isSymbolicLink(workTree.resolve("src/link")));
+        try (Stream<Path> outside = Files.list(fixture.outsideFolder)) {
+            assertEquals(0, outside.count());
+        }
+    }
+
+    @Test
+    void deleteRemovesThroughDirectoryHandlesAndNeverFollowsALink() throws IOException {
+        Path workTree = fixture.workTree;
+        Files.writeString(fixture.outsideFolder.resolve("keep.txt"), "host-only-content");
+        Files.createDirectories(workTree.resolve("src/old/deep"));
+        Files.writeString(workTree.resolve("src/old/a.js"), "a");
+        Files.writeString(workTree.resolve("src/old/deep/b.js"), "b");
+        Files.createSymbolicLink(workTree.resolve("src/old/deep/escape"), fixture.outsideFolder);
+        Files.createDirectories(workTree.resolve("src/empty"));
+
+        assertStatus(409, () -> fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/old", false));
+        // More entries than allowed: nothing is removed.
+        assertEquals(WorkspaceFileHelperException.Outcome.TOO_MANY_ENTRIES, assertThrows(WorkspaceFileHelperException.class,
+                () -> fixture.fileHelper.deletePath(contextOf(), "src/old", true, 3))
+                .outcome());
+        assertTrue(Files.exists(workTree.resolve("src/old/deep/b.js")));
+
+        assertEquals(5, fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/old", true).removedEntries());
+        assertFalse(Files.exists(workTree.resolve("src/old"), LinkOption.NOFOLLOW_LINKS));
+        assertEquals("host-only-content", Files.readString(fixture.outsideFolder.resolve("keep.txt")), "the link was not followed");
+        assertEquals(1, fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/empty", false).removedEntries());
+        assertEquals(FileType.FILE, fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/App.java", false).type());
+        assertStatus(404, () -> fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/App.java", false));
+
+        Files.createSymbolicLink(workTree.resolve("src/link"), fixture.outsideFolder);
+        assertStatus(400, () -> fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/link", true));
+        assertStatus(400, () -> fixture.renameDeleteService.deletePath(fixture.workspaceId, "src/link/keep.txt", false));
+        assertEquals("host-only-content", Files.readString(fixture.outsideFolder.resolve("keep.txt")));
+    }
+
+    private WorkspaceAccessContext contextOf() {
+        return new WorkspaceAccessContext(fixture.workspaceId, fixture.workTree,
+                new com.securedev.backend.project.ProjectAccessGrant(1L, 1L, com.securedev.backend.project.ProjectMemberRole.OWNER, null));
+    }
+
     @Test
     void measureOperationCosts() throws IOException {
         String workspaceId = fixture.workspaceId;

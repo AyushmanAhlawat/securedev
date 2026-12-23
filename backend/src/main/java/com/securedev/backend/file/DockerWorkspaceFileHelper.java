@@ -10,10 +10,12 @@ import com.securedev.backend.terminal.WorkspaceWorkTreeGuard;
 import com.securedev.backend.workspace.WorkspaceAccessContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,10 +51,14 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
             Map.entry(13, WorkspaceFileHelperException.Outcome.NOT_A_FILE),
             Map.entry(14, WorkspaceFileHelperException.Outcome.LINK_IN_PATH),
             Map.entry(15, WorkspaceFileHelperException.Outcome.TOO_LARGE),
+            Map.entry(16, WorkspaceFileHelperException.Outcome.NOT_EMPTY),
             Map.entry(17, WorkspaceFileHelperException.Outcome.PARENT_NOT_FOLDER),
             Map.entry(18, WorkspaceFileHelperException.Outcome.NOT_A_FOLDER),
             Map.entry(19, WorkspaceFileHelperException.Outcome.OUTSIDE_WORKSPACE),
-            Map.entry(20, WorkspaceFileHelperException.Outcome.REQUIRED_PARENT_MISSING));
+            Map.entry(20, WorkspaceFileHelperException.Outcome.REQUIRED_PARENT_MISSING),
+            Map.entry(23, WorkspaceFileHelperException.Outcome.TOO_MANY_ENTRIES));
+    /** File operations keep the workspace from being stopped as idle; recorded at most this often per workspace. */
+    static final Duration ACTIVITY_RECORD_INTERVAL = Duration.ofSeconds(30);
 
     private final WorkspaceContainerService workspaceContainerService;
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
@@ -61,11 +67,23 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
     /** Checked once per server on the first run (self-test): null = not yet, false = every operation answers 503. */
     private volatile Boolean kernelSupported;
     private final AtomicBoolean unsupportedKernelLogged = new AtomicBoolean();
+    private final Map<String, Instant> activityRecordedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Clock clock;
 
+    @Autowired
     public DockerWorkspaceFileHelper(WorkspaceContainerService workspaceContainerService,
                                      WorkspaceContainerRuntime workspaceContainerRuntime,
                                      WorkspaceWorkTreeGuard workspaceWorkTreeGuard,
                                      TerminalSessionRegistry terminalSessionRegistry) {
+        this(workspaceContainerService, workspaceContainerRuntime, workspaceWorkTreeGuard, terminalSessionRegistry,
+                Clock.systemUTC());
+    }
+
+    DockerWorkspaceFileHelper(WorkspaceContainerService workspaceContainerService,
+                              WorkspaceContainerRuntime workspaceContainerRuntime,
+                              WorkspaceWorkTreeGuard workspaceWorkTreeGuard,
+                              TerminalSessionRegistry terminalSessionRegistry, Clock clock) {
+        this.clock = clock;
         this.workspaceContainerService = workspaceContainerService;
         this.workspaceContainerRuntime = workspaceContainerRuntime;
         this.workspaceWorkTreeGuard = workspaceWorkTreeGuard;
@@ -117,6 +135,26 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
                 .stream().map(DockerWorkspaceFileHelper::text).toList();
     }
 
+    @Override
+    public boolean renamePath(WorkspaceAccessContext workspaceAccessContext, String fromRelativePath,
+                              String toRelativePath) {
+        List<byte[]> fields = fieldsOf(run(workspaceAccessContext, List.of("rename", fromRelativePath, toRelativePath),
+                null), 1);
+        return text(fields.getFirst()).equals("d");
+    }
+
+    @Override
+    public PathDeleted deletePath(WorkspaceAccessContext workspaceAccessContext, String relativePath, boolean recursive,
+                                  int maxEntries) {
+        List<byte[]> fields = fieldsOf(run(workspaceAccessContext, List.of("delete", relativePath, recursive ? "1" : "0",
+                String.valueOf(maxEntries)), null), 2);
+        try {
+            return new PathDeleted(text(fields.get(0)).equals("d"), Integer.parseInt(text(fields.get(1))));
+        } catch (NumberFormatException malformed) {
+            throw new WorkspaceFileHelperException(WorkspaceFileHelperException.Outcome.FAILED);
+        }
+    }
+
     /**
      * The first run on this server checks the kernel (self-test); every run first makes sure the container runs the
      * current image. If the container stopped or went meanwhile, it is started (like a terminal open) once more.
@@ -126,6 +164,7 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
             throw new WorkspaceFileHelperException(WorkspaceFileHelperException.Outcome.UNSUPPORTED_KERNEL);
         }
         String workspaceId = workspaceAccessContext.workspaceId();
+        recordActivity(workspaceId);
         String containerId = currentContainer(workspaceAccessContext);
         try {
             return runChecked(workspaceId, containerId, helperArguments, content);
@@ -137,6 +176,17 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
                 throw new WorkspaceFileHelperException(WorkspaceFileHelperException.Outcome.FAILED);
             }
         }
+    }
+
+    /** C2 fix: a file operation is workspace activity (the idle reaper does not stop a container being edited). */
+    private void recordActivity(String workspaceId) {
+        Instant now = clock.instant();
+        Instant previous = activityRecordedAt.get(workspaceId);
+        if (previous != null && now.isBefore(previous.plus(ACTIVITY_RECORD_INTERVAL))) {
+            return;
+        }
+        activityRecordedAt.put(workspaceId, now);
+        workspaceContainerService.recordWorkspaceContainerActivity(workspaceId);
     }
 
     private byte[] runChecked(String workspaceId, String containerId, List<String> helperArguments, byte[] content) {

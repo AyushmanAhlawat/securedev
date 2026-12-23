@@ -48,6 +48,19 @@ every section's endpoint agrees with what the page shows), and the four `setting
 - [ ] Project page /projects/3 as #3, #4, #5: tabs per role; post a RELEASE announcement; toggle App preview.
 - [ ] Phone width: settings tabs, tables and the project tabs scroll, nothing overflows.
 
+## C2 Part 3 — create, rename, delete, run setup again (after a backend restart; workspace containers are recreated
+on their next open because securedev-base:1 was rebuilt with file helper v3)
+Automated: `WorkspaceFileRenameDeleteApiTest`, `DockerWorkspaceFileHelperTest`, `WorkspaceWriteRaceProbeTest`
+(rename/delete probes), `WorkspaceSetupRunnerImplTest` (pause), `DockerWorkspaceFileHelperChecksTest` (activity).
+Needs the workspace UI or Postman until the IDE screen exists.
+- [ ] Member (src): create a file and a folder, rename both, delete a file, delete a non-empty folder (409, then
+      recursive); the changes list shows the deleted file.
+- [ ] Member: rename/delete `src` itself and `package.json` → 403; owner may rename a root file.
+- [ ] Run setup again while a commit is in progress → setup succeeds (never FAILED by the pause).
+- [ ] Keep a file open/edited for > idle timeout without the terminal → the container is not stopped.
+- [ ] Symlink attempt from the member terminal (canary in `backend/target/`, removed afterwards): a link to it inside
+      `src` → read, save, rename and delete through it are refused or stay inside the workspace; the canary is unchanged.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

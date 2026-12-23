@@ -20,7 +20,7 @@ public class WorkspaceFileHelperImageCheck {
 
     static final String FILES_HELPER_LABEL = "securedev.files-helper";
     /** Raise together with FILES_HELPER_VERSION in docker/base/Dockerfile whenever the helper's protocol changes. */
-    static final int REQUIRED_FILES_HELPER_VERSION = 2;
+    static final int REQUIRED_FILES_HELPER_VERSION = 3;
 
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
     private final WorkspaceRuntimeProperties workspaceRuntimeProperties;

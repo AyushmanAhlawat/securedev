@@ -26,6 +26,8 @@ public class WorkspacePathResolverImpl implements WorkspacePathResolver {
     static final String NOT_SHARED_MESSAGE = "This path is not shared with you";
     static final String PATH_EXISTS_MESSAGE = "A file or folder with this name already exists";
     static final String PARENT_NOT_FOLDER_MESSAGE = "A part of this path is a file, not a folder";
+    static final String WORKSPACE_FOLDER_MESSAGE = "The workspace folder itself can't be renamed or deleted";
+    static final String SHARED_FOLDER_ROOT_MESSAGE = "Your shared folder itself can't be renamed or deleted";
     static final int MAX_SEGMENT_BYTES = 255;
     static final int MAX_PATH_BYTES = 1024;
 
@@ -112,6 +114,25 @@ public class WorkspacePathResolverImpl implements WorkspacePathResolver {
             existingParents++;
         }
         return new NewWorkspacePath(normalizedRelativePath, existingParents);
+    }
+
+    @Override
+    public String requireMovablePath(WorkspaceAccessContext workspaceAccessContext, String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Path is required");
+        }
+        String normalizedRelativePath = checkRequestedPath(workspaceAccessContext, relativePath);
+        if (normalizedRelativePath.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WORKSPACE_FOLDER_MESSAGE);
+        }
+        requireWritable(workspaceAccessContext, normalizedRelativePath);
+        ProjectAccessGrant projectAccessGrant = workspaceAccessContext.projectAccessGrant();
+        if (normalizedRelativePath.equals(projectAccessGrant.sharedFolderPath())) {
+            auditService.recordAuditEvent(AuditEventType.ACCESS_DENIED, projectAccessGrant.userAccountId(),
+                    projectAccessGrant.sharedProjectId(), "shared folder root: " + AuditedPaths.of(normalizedRelativePath));
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, SHARED_FOLDER_ROOT_MESSAGE);
+        }
+        return normalizedRelativePath;
     }
 
     @Override

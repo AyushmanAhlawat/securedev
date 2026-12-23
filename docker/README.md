@@ -46,6 +46,13 @@ the kernel has `openat2`/`renameat2` (exit 22 if not: Linux < 5.6, or amd64 emul
 runs it once per server and answers 503 for file operations if it fails. Saves are atomic (new file
 in the same folder, fsync, rename over the old one, old mode kept).
 
+Helper v3 (C2 Part 3) adds `rename <from> <to>` (both parent folders opened without links, the entry itself must not
+be a link, `renameat2(RENAME_NOREPLACE)` → exit 11 when the target exists) and `delete <path> <0|1> <max-entries>`
+(a file, an empty folder, or with 1 a whole folder: entries are counted first through directory handles — more than
+the maximum is exit 23 and nothing is removed — then removed deepest first; a link inside is removed itself, never
+followed; a non-empty folder without 1 is exit 16). Rebuilding the base image changes its ID: workspace containers
+are recreated on their next open.
+
 - Built in the `files-helper-build` stage with ONE Go toolchain pinned by version + SHA256 per architecture
   (`GO_VERSION`, `GO_SHA256_ARM64/AMD64`, from go.dev/dl), cross-compiled for the target architecture, `go vet`
   first, no network while compiling (`GOPROXY=off`, `GOTOOLCHAIN=local`).

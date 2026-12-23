@@ -29,13 +29,18 @@ class WorkspaceFileHelperImageCheckTest {
         runtime.setImageLabel("securedev-base:1", LABEL, "not-a-number");
         assertThrows(IllegalStateException.class, check::requireCurrentFileHelper);
 
-        runtime.setImageLabel("securedev-base:1", LABEL, "2");
-        runtime.setImageLabel("securedev-base-tauri:1", LABEL, "2");
+        String current = String.valueOf(WorkspaceFileHelperImageCheck.REQUIRED_FILES_HELPER_VERSION);
+        String older = String.valueOf(WorkspaceFileHelperImageCheck.REQUIRED_FILES_HELPER_VERSION - 1);
+        String newer = String.valueOf(WorkspaceFileHelperImageCheck.REQUIRED_FILES_HELPER_VERSION + 1);
+        runtime.setImageLabel("securedev-base:1", LABEL, older);
+        assertThrows(IllegalStateException.class, check::requireCurrentFileHelper, "the previous helper version");
+        runtime.setImageLabel("securedev-base:1", LABEL, current);
+        runtime.setImageLabel("securedev-base-tauri:1", LABEL, current);
         assertDoesNotThrow(check::requireCurrentFileHelper);
-        runtime.setImageLabel("securedev-base-tauri:1", LABEL, "1");
+        runtime.setImageLabel("securedev-base-tauri:1", LABEL, older);
         assertThrows(IllegalStateException.class, check::requireCurrentFileHelper, "an older Tauri image too");
-        runtime.setImageLabel("securedev-base:1", LABEL, "3");
-        runtime.setImageLabel("securedev-base-tauri:1", LABEL, "3");
+        runtime.setImageLabel("securedev-base:1", LABEL, newer);
+        runtime.setImageLabel("securedev-base-tauri:1", LABEL, newer);
         assertDoesNotThrow(check::requireCurrentFileHelper, "a newer helper is fine");
 
         assertDoesNotThrow(new WorkspaceFileHelperImageCheck(new FakeWorkspaceContainerRuntime(), PROPERTIES, false)

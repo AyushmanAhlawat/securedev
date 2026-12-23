@@ -481,6 +481,9 @@ public class FakeWorkspaceContainerRuntime implements WorkspaceContainerRuntime 
         if (container == null || !container.running()) {
             throw new WorkspaceContainerRuntimeException("Container is not running");
         }
+        if (pausedContainerIds.contains(containerId)) {
+            throw new WorkspaceContainerPausedException(); // like Docker: no exec starts in a paused container
+        }
         ranCommands.add(List.copyOf(command));
         return commandResponder.respond(command, timeout, maxOutputBytes);
     }
