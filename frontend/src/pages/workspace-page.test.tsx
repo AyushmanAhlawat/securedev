@@ -332,3 +332,147 @@ describe("the panel: terminals, services, setup", () => {
     expect(await within(panel).findByText("Setup was started a moment ago; try again in a minute")).toBeTruthy();
   });
 });
+
+describe("changes and git", () => {
+  const CHANGES = [
+    { path: "src/App.java", previousPath: null, changeType: "MODIFIED" },
+    { path: "src/New.java", previousPath: null, changeType: "UNTRACKED" },
+  ];
+  const DIFF = "diff --git a/src/App.java b/src/App.java\n--- a/src/App.java\n+++ b/src/App.java\n@@ -1 +1 @@\n-class Old {}\n+class App {}\n";
+
+  async function openChanges(extra: Record<string, unknown> = {}, options: Parameters<typeof openWorkspace>[0] = {}) {
+    const calls = openWorkspace({ ...options, extra: { [`GET ${WS}/changes`]: { status: 200, body: CHANGES }, ...extra } });
+    fireEvent.click(await screen.findByRole("tab", { name: "Changes" }));
+    await screen.findByRole("button", { name: "Compare src/App.java" });
+    return calls;
+  }
+
+  it("lists the changes with their kind; reads them again on focus and after a save, never on a timer", async () => {
+    const calls = openWorkspace({ extra: {
+      [`GET ${WS}/changes`]: { status: 200, body: CHANGES },
+      [`PUT ${content("src/App.java")}`]: { status: 200, body: { ...APP, version: "v2" } },
+    } });
+    const editor = await openApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Changes" }));
+    expect(await screen.findByRole("button", { name: "Compare src/New.java" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Changes (2)" })).toBeTruthy();
+    expect(screen.getByText("M")).toBeTruthy();
+    expect(screen.getByText("U")).toBeTruthy();
+    const reads = () => calls.filter((call) => call === `GET ${WS}/changes`).length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads()).toBe(1);
+    fireEvent.focus(window);
+    await waitFor(() => expect(reads()).toBe(2));
+    fireEvent.change(editor, { target: { value: "class App { x }\n" } });
+    ctrl("s");
+    await waitFor(() => expect(reads()).toBe(3));
+  });
+
+  it("compares a changed file side by side (the committed version rebuilt from the diff) and a new file against nothing", async () => {
+    await openChanges({ [`GET ${WS}/diff?path=src%2FApp.java`]: { status: 200, body: { path: "src/App.java", diffText: DIFF, truncated: false } },
+      [`GET ${content("src/New.java")}`]: { status: 200, body: { ...APP, path: "src/New.java", content: "class New {}\n" } } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare src/App.java" }));
+    const dialog = await screen.findByRole("dialog", { name: "Changes in src/App.java" });
+    expect((await within(dialog).findByTestId("diff")).textContent).toBe("class Old {}\n | class App {}\n");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare src/New.java" }));
+    const newDialog = await screen.findByRole("dialog", { name: "Changes in src/New.java" });
+    expect((await within(newDialog).findByTestId("diff")).textContent).toBe(" | class New {}\n");
+  });
+
+  it("a change too large to compare is shown as text", async () => {
+    await openChanges({ [`GET ${WS}/diff?path=src%2FApp.java`]: { status: 200, body: { path: "src/App.java", diffText: "@@ -1 +1 @@\n-a", truncated: true } } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare src/App.java" }));
+    const dialog = await screen.findByRole("dialog", { name: "Changes in src/App.java" });
+    expect(await within(dialog).findByText(/larger than the limit/)).toBeTruthy();
+    expect(within(dialog).queryByTestId("diff")).toBeNull();
+  });
+
+  it("commits the selected files (or all), then reads the changes and the branch again", async () => {
+    const calls = await openChanges({ [`POST ${WS}/commits`]: { status: 201, body: { commitSha: "abcdef1234", branchName: "feature/login" } } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/App.java" }));
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Fix login" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
+    expect(await screen.findByText("Committed abcdef1 on feature/login.")).toBeTruthy();
+    expect(bodyOf("POST", `${WS}/commits`)).toEqual({ message: "Fix login", paths: ["src/App.java"] });
+    expect(calls.filter((call) => call === `GET ${WS}/sync-status`)).toHaveLength(2);
+    expect(calls.filter((call) => call === `GET ${WS}/changes`).length).toBeGreaterThan(1);
+
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Everything" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit all" }));
+    await waitFor(() => expect(bodyOf("POST", `${WS}/commits`)).toEqual({ message: "Everything", paths: null }));
+  });
+
+  it("discards the selected files after confirming; the explorer reads them again", async () => {
+    const calls = await openChanges({ [`POST ${WS}/changes/discard`]: { status: 200, body: { discardedFileCount: 1, remainingChangeCount: 1 } } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/New.java" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    const confirm = await screen.findByRole("dialog", { name: "Discard the change to 1 file?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
+    expect(await screen.findByText("1 file discarded.")).toBeTruthy();
+    expect(bodyOf("POST", `${WS}/changes/discard`)).toEqual({ paths: ["src/New.java"] });
+    expect(calls.filter((call) => call === `GET ${WS}/files`).length).toBeGreaterThan(1);
+  });
+
+  it("creates a branch, pushes it and opens a pull request with a link to it", async () => {
+    await openChanges({
+      [`POST ${WS}/branches`]: { status: 201, body: { branchName: "fix/login", baseBranchName: "main" } },
+      [`POST ${WS}/push`]: { status: 200, body: { branchName: "fix/login", commitSha: "abc" } },
+      [`POST ${WS}/pull-requests`]: { status: 201, body: { pullRequestNumber: 12, pullRequestUrl: "https://github.com/acme/payflow/pull/12",
+        headBranchName: "fix/login", baseBranchName: "main" } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "New branch" }));
+    const branchDialog = await screen.findByRole("dialog", { name: "New branch from here" });
+    fireEvent.change(within(branchDialog).getByLabelText("Branch name"), { target: { value: "fix/login" } });
+    fireEvent.click(within(branchDialog).getByRole("button", { name: "Create branch" }));
+    expect(await screen.findByText("Now on fix/login.")).toBeTruthy();
+    expect(bodyOf("POST", `${WS}/branches`)).toEqual({ name: "fix/login" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    expect(await screen.findByText("Pushed fix/login to GitHub.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open pull request" }));
+    const prDialog = await screen.findByRole("dialog", { name: "Open a pull request" });
+    fireEvent.change(within(prDialog).getByLabelText("Title"), { target: { value: "Fix login" } });
+    fireEvent.change(within(prDialog).getByLabelText("Description"), { target: { value: "Closes #3" } });
+    fireEvent.click(within(prDialog).getByRole("button", { name: "Open pull request" }));
+    expect(await screen.findByText(/Pull request #12 opened/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View on GitHub" }).getAttribute("href")).toBe("https://github.com/acme/payflow/pull/12");
+    expect(bodyOf("POST", `${WS}/pull-requests`)).toEqual({ title: "Fix login", body: "Closes #3" });
+  });
+
+  it("a viewer sees the changes but no git actions and no update banner", async () => {
+    await openChanges({}, { me: { ...meFor("DONE", { owner: false }), role: "VIEWER", permissions: [] }, permissions: [],
+      project: { readOnly: true, myRole: "MEMBER" } });
+    for (const name of ["Discard", "Push", "New branch", "Open pull request", "Commit all", "Update now"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("checkbox", { name: "Select src/App.java" })).toBeNull();
+  });
+});
+
+describe("main was updated", () => {
+  it("updates now, then reads the branch and the files again", async () => {
+    let behind = 2;
+    const calls = openWorkspace({ extra: {
+      [`GET ${WS}/sync-status`]: () => ({ status: 200, body: { currentBranchName: "feature/login", defaultBranchName: "main", commitsBehind: behind, uncommittedChangeCount: 0 } }),
+      [`POST ${WS}/update-from-default-branch`]: () => { behind = 0; return { status: 200, body: { outcome: "MERGED", newHeadSha: "abc" } }; },
+    } });
+    expect(await screen.findByText("main was updated (2 commits you don't have).")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    await waitFor(() => expect(screen.queryByText(/main was updated/)).toBeNull());
+    expect(calls.filter((call) => call === `GET ${WS}/files`).length).toBeGreaterThan(1);
+  });
+
+  it("asks to commit first, or lists the conflicting files (nothing changed)", async () => {
+    let attempt = 0;
+    openWorkspace({ extra: { [`POST ${WS}/update-from-default-branch`]: () => (++attempt === 1
+      ? { status: 409, body: { status: 409, message: "Commit your changes first" } }
+      : { status: 409, body: { status: 409, message: "The update conflicts with your changes", conflictingPaths: ["src/App.java"] } }) } });
+    fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
+    expect(await screen.findByText("Commit your changes first")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    const dialog = await screen.findByRole("dialog", { name: "The update conflicts with your commits" });
+    expect(within(dialog).getByText("src/App.java")).toBeTruthy();
+  });
+});

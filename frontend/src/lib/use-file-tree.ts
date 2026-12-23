@@ -54,5 +54,10 @@ export function useFileTree(workspaceId: string | null) {
     folder.status === "ready" ? folder.entries.filter((entry) => entry.type === "FILE").map((entry) => entry.path) : [])
     .sort(), [folders]);
 
-  return { folders, expanded, toggle, expand, refresh: load, knownFiles };
+  /** Every folder listed so far, again (after a discard or an update changed files on disk). */
+  const refreshLoaded = useCallback(async () => {
+    await Promise.all(Object.keys(folders).map((folder) => load(folder)));
+  }, [folders, load]);
+
+  return { folders, expanded, toggle, expand, refresh: load, refreshLoaded, knownFiles };
 }

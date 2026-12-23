@@ -90,6 +90,18 @@ Automated: `terminal-connection.test.ts` (URL, binary input, resize frame, close
 - [ ] Setup tab: last run's state and log; "Run setup again" runs, the log follows until it ends; a second click
       within a minute shows the server's wait message.
 
+## Workspace UI — W3 changes and git
+Automated: `unified-diff.test.ts` (rebuilding the committed version from the diff), W3 tests in
+`workspace-page.test.tsx`. Real git and GitHub need the live check (DM test repo, ask before pushing):
+- [ ] Edit, save → Changes (1); compare shows last commit vs now in Monaco; copy over the limit refused there too.
+- [ ] A new file and a deleted file compare correctly; a binary file shows as text.
+- [ ] Changes list is read on opening the tab, after save/discard/commit and on window focus — not every few seconds
+      (DevTools → Network).
+- [ ] Discard one file (confirm) → the editor shows the committed version again.
+- [ ] New branch `fix/…`, commit with a message, Push, Open pull request → the link opens the PR on GitHub.
+- [ ] Commit on `main` → `main` moves on → "main was updated → Update now" → merged; with an uncommitted change →
+      "Commit your changes first"; same line changed on both sides → conflict dialog lists the file, nothing changed.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

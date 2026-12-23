@@ -6,10 +6,12 @@ import type { ProjectOverview } from "@/api/project-page";
 import { workspaceApi, type FileEntry, type WorkspaceState } from "@/api/workspace";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
 import { BottomPanel } from "@/components/workspace/bottom-panel";
+import { ChangesPanel } from "@/components/workspace/changes-panel";
 import { EditorTabs } from "@/components/workspace/editor-tabs";
 import { FileTree } from "@/components/workspace/file-tree";
 import { QuickOpenDialog } from "@/components/workspace/quick-open-dialog";
 import { SaveConflictDialog } from "@/components/workspace/save-conflict-dialog";
+import { UpdateBanner } from "@/components/workspace/update-banner";
 import { Watermark } from "@/components/workspace/watermark";
 import { WorkspaceTopBar } from "@/components/workspace/workspace-top-bar";
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +88,11 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
   const [quickOpen, setQuickOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const fileAction = useApiAction(async (work: () => Promise<unknown>) => work());
+  const [sidebar, setSidebar] = useState<"files" | "changes">("files");
+  const [changeCount, setChangeCount] = useState<number | null>(null);
+  /** Saves and file actions bump it: the changes list reads again (never on a timer). */
+  const [changesKey, setChangesKey] = useState(0);
+  const changed = useCallback(() => setChangesKey((value) => value + 1), []);
   const active = tabs.files.find((file) => file.path === tabs.activePath) ?? null;
   const { save } = tabs;
 
@@ -101,7 +108,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
       const key = event.key.toLowerCase();
       if (key === "s") {
         event.preventDefault();
-        if (canWrite && tabs.activePath) void save(tabs.activePath);
+        if (canWrite && tabs.activePath) void save(tabs.activePath).then((saved) => saved && changed());
       } else if (key === "p") {
         event.preventDefault();
         setQuickOpen(true);
@@ -109,7 +116,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canWrite, save, tabs.activePath]);
+  }, [canWrite, save, tabs.activePath, changed]);
 
   // Unsaved changes: the browser asks before the page is left.
   const unsaved = tabs.files.some((file) => file.content !== file.savedContent);
@@ -148,8 +155,20 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
         setSelected(null);
       }
     });
-    if (result.ok) setDialog(null);
+    if (result.ok) {
+      setDialog(null);
+      changed();
+    }
   }
+
+  // A discard or an update changed files on disk: the explorer and open files without edits read them again.
+  const { refreshLoaded } = tree;
+  const { reloadUnchanged } = tabs;
+  const filesChanged = useCallback(() => {
+    void refreshLoaded();
+    void reloadUnchanged();
+  }, [refreshLoaded, reloadUnchanged]);
+  const { reload: reloadSync } = sync;
 
   const watermarkText = (time: string) => copy.watermark(me.user.displayName ?? me.user.email ?? "", me.company.name, time);
   const explorerButton = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
@@ -169,8 +188,25 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
                              <Badge variant="outline">{copy.topBar.behind(sync.state.data.commitsBehind)}</Badge>)}
                          </>
                        } />
+      {canWrite && sync.state.kind === "ready" && sync.state.data.commitsBehind > 0 && (
+        <UpdateBanner workspaceId={workspaceId} defaultBranch={sync.state.data.defaultBranchName}
+                      commitsBehind={sync.state.data.commitsBehind}
+                      onUpdated={() => { filesChanged(); reloadSync(); changed(); }} />
+      )}
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel">
+          <div role="tablist" aria-label={copy.sidebar.label} className="flex border-b border-line">
+            {(["files", "changes"] as const).map((id) => (
+              <button key={id} type="button" role="tab" aria-selected={sidebar === id} onClick={() => setSidebar(id)}
+                      className={sidebar === id ? "flex-1 border-b-2 border-action py-1.5 text-xs font-semibold" : "flex-1 py-1.5 text-xs text-muted hover:text-ink"}>
+                {id === "files" ? copy.sidebar.files : copy.sidebar.changes(changeCount)}
+              </button>
+            ))}
+          </div>
+          {sidebar === "changes" ? (
+            <ChangesPanel workspaceId={workspaceId} canWrite={canWrite} refreshKey={changesKey} copyLineLimit={copyLineLimit}
+                          onCopyBlocked={onCopyBlocked} onCount={setChangeCount} onFilesChanged={filesChanged} onGitChanged={reloadSync} />
+          ) : (<>
           <div className="flex items-center gap-1 border-b border-line px-3 py-1.5">
             <h2 className="flex-1 text-xs font-semibold uppercase tracking-wider text-muted">{copy.explorer.title}</h2>
             {canWrite && (
@@ -191,6 +227,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
                       loadingLabel={copy.explorer.loading} emptyLabel={copy.explorer.empty}
                       onToggle={tree.toggle} onSelect={setSelected} onOpenFile={(path) => void tabs.open(path)} />
           </div>
+          </>)}
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
@@ -238,7 +275,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
       <QuickOpenDialog open={quickOpen} files={tree.knownFiles} copy={copy.quickOpen}
                        onOpen={(path) => { setQuickOpen(false); void tabs.open(path); }} onClose={() => setQuickOpen(false)} />
       <SaveConflictDialog conflict={tabs.conflict} copy={{ ...copy.conflict, cancel: copy.cancel }} copyLineLimit={copyLineLimit}
-                          loadingLabel={copy.editor.loadingFile} onKeepMine={() => void tabs.keepMine()} onUseTheirs={tabs.takeTheirs}
+                          loadingLabel={copy.editor.loadingFile} onKeepMine={() => void tabs.keepMine().then(changed)} onUseTheirs={tabs.takeTheirs}
                           onCancel={tabs.dismissConflict} onCopyBlocked={onCopyBlocked} />
     </div>
   );

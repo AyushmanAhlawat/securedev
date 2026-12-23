@@ -27,6 +27,12 @@ export type SetupLog = {
   attemptNumber?: number;
 };
 
+export type ChangedFile = {
+  path: string;
+  previousPath: string | null;
+  changeType: "MODIFIED" | "ADDED" | "DELETED" | "RENAMED" | "UNTRACKED" | "OTHER" | string;
+};
+
 export type AntiLeakPolicy = { copyLineLimit: number; watermarkEnabled: boolean; watermarkText: string };
 
 const base = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -48,6 +54,25 @@ export const workspaceApi = {
   setupLog: (workspaceId: string, signal?: AbortSignal) => api.get<SetupLog>(`${base(workspaceId)}/setup-log`, signal),
   /** 409 when nothing to run or already running; 429 with Retry-After when asked too often. */
   runSetupAgain: (workspaceId: string) => api.post<SetupLog>(`${base(workspaceId)}/setup-runs`),
+  /** Uncommitted changes. The server pauses the container for git: ask on actions and focus, never on a timer. */
+  changes: (workspaceId: string, signal?: AbortSignal) => api.get<ChangedFile[]>(`${base(workspaceId)}/changes`, signal),
+  diff: (workspaceId: string, path: string, signal?: AbortSignal) =>
+    api.get<{ path: string; diffText: string; truncated: boolean }>(`${base(workspaceId)}/diff${pathQuery(path)}`, signal),
+  discard: (workspaceId: string, paths: string[]) =>
+    api.post<{ discardedFileCount: number; remainingChangeCount: number }>(`${base(workspaceId)}/changes/discard`, { paths }),
+  createBranch: (workspaceId: string, name: string) =>
+    api.post<{ branchName: string; baseBranchName: string }>(`${base(workspaceId)}/branches`, { name }),
+  /** paths null = every change. */
+  commit: (workspaceId: string, message: string, paths: string[] | null) =>
+    api.post<{ commitSha: string; branchName: string }>(`${base(workspaceId)}/commits`, { message, paths }),
+  push: (workspaceId: string) => api.post<{ branchName: string; commitSha: string }>(`${base(workspaceId)}/push`, {}),
+  /** Head = the current branch, base = the project's default branch. */
+  openPullRequest: (workspaceId: string, title: string, body: string) =>
+    api.post<{ pullRequestNumber: number; pullRequestUrl: string; headBranchName: string; baseBranchName: string }>(
+      `${base(workspaceId)}/pull-requests`, { title, body }),
+  /** 409 "Commit your changes first", or a conflict with conflictingPaths (nothing changed). */
+  updateFromDefaultBranch: (workspaceId: string) =>
+    api.post<{ outcome: string; newHeadSha: string }>(`${base(workspaceId)}/update-from-default-branch`),
   list: (workspaceId: string, path: string, signal?: AbortSignal) =>
     api.get<FileEntry[]>(`${base(workspaceId)}/files${path ? pathQuery(path) : ""}`, signal),
   read: (workspaceId: string, path: string, signal?: AbortSignal) =>

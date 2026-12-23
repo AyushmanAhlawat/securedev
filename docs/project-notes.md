@@ -121,6 +121,11 @@ No history, logs or test output here. Keep under ~150 lines.
   binary keystrokes, resize frame, server close reason shown, reconnect = new ticket; copy limit + watermark on the
   terminal), services status (refresh on request), setup log (followed while RUNNING) and "Run setup again";
   terminals and setup runs only with `project.code.write`. Vite dev proxy forwards the WebSocket (`ws: true`).
+  W2 committed (`d571df8`). W3 built: sidebar Files | Changes; changes list (read on open, after actions, on window
+  focus — never on a timer); Monaco side-by-side comparison, the committed version rebuilt in the browser from the
+  unified diff + the current file (new: empty; deleted: from the diff; binary/truncated: shown as text); discard,
+  commit (selected or all), new branch, push, pull request (link); "main was updated → Update now" banner with
+  "commit first" and conflict-list answers. No backend change.
 - **dompurify override:** `frontend/package.json` `overrides` pins dompurify ^3.5.1 because Monaco 0.58 pins a
   vulnerable 3.4.17; drop the override once a Monaco release depends on a fixed dompurify (check `npm ls dompurify`).
 - **T** Pre-push test gate — pending.

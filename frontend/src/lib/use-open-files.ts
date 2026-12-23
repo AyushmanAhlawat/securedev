@@ -97,6 +97,19 @@ export function useOpenFiles(workspaceId: string | null) {
     setActivePath((active) => (active && isUnder(active, path) ? null : active));
   }, []);
 
-  return { files, activePath, setActivePath, open, edit, save, close, renamed, deleted, conflict, keepMine, takeTheirs,
+  /** After a discard or an update: open files without unsaved edits are read again (closed if they are gone). */
+  const reloadUnchanged = useCallback(async () => {
+    if (!workspaceId) return;
+    for (const file of files.filter((candidate) => candidate.status === "ready" && candidate.content === candidate.savedContent)) {
+      try {
+        const read = await workspaceApi.read(workspaceId, file.path);
+        update(file.path, { content: read.content, savedContent: read.content, version: read.version });
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 404) close(file.path);
+      }
+    }
+  }, [workspaceId, files, update, close]);
+
+  return { files, activePath, setActivePath, open, reloadUnchanged, edit, save, close, renamed, deleted, conflict, keepMine, takeTheirs,
     dismissConflict: () => setConflict(null) };
 }

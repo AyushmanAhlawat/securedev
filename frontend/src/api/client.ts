@@ -2,12 +2,14 @@
 // backend, so the session cookie (HttpOnly, never readable here) goes along without CORS. No token is ever stored.
 
 /** The backend's error body: { status, error, message, path } (GlobalApiExceptionHandler). */
-export type ApiErrorBody = { status?: number; error?: string; message?: string; path?: string };
+/** conflictingPaths: only "update from the default branch" sends it (files in the member's folder). */
+export type ApiErrorBody = { status?: number; error?: string; message?: string; path?: string; conflictingPaths?: string[] };
 
 export class ApiError extends Error {
   readonly status: number;
   readonly error: string;
   readonly path?: string;
+  readonly conflictingPaths: string[];
 
   constructor(status: number, body: ApiErrorBody | null, fallbackMessage: string) {
     super(body?.message || fallbackMessage);
@@ -15,6 +17,7 @@ export class ApiError extends Error {
     this.status = status;
     this.error = body?.error ?? "";
     this.path = body?.path;
+    this.conflictingPaths = body?.conflictingPaths ?? [];
   }
 
 }
