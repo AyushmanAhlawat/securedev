@@ -19,7 +19,8 @@ export function MembersTable({ members, roles, canManage, canInvite, onChangeRol
 }) {
   const mayManage = (member: Member) => {
     const current = roles.find((role) => roleValue(role) === roleValue(member));
-    return canManage && (current?.grantable ?? false); // nobody manages a role more powerful than their own
+    // Your own role is read-only here; nobody manages a role more powerful than their own.
+    return canManage && !member.you && (current?.grantable ?? false);
   };
   const columns: Column<Member>[] = [
     { id: "name", header: copy.columns.name, cell: (member) => (
@@ -44,7 +45,7 @@ export function MembersTable({ members, roles, canManage, canInvite, onChangeRol
         {canInvite && member.status === "INVITED" && (
           <Button size="sm" variant="outline" onClick={() => onInviteExisting(member)}>{copy.inviteExisting}</Button>
         )}
-        {mayManage(member) && !member.you && (
+        {mayManage(member) && (
           <Button size="sm" variant="ghost" onClick={() => onRemove(member)}>{copy.remove}</Button>
         )}
       </span>

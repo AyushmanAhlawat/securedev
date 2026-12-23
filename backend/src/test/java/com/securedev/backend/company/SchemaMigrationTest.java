@@ -131,6 +131,10 @@ class SchemaMigrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM company_role_permissions", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM invites WHERE custom_role_id IS NULL", Integer.class));
 
+        // V7 (G-O4): a delivery's reason is its outcome reason.
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM github_webhook_deliveries WHERE delivery_id = 'd-1' "
+                + "AND outcome_reason IS NULL", Integer.class));
+
         // An installation belongs to one company only.
         assertThrows(Exception.class, () -> jdbc.update("INSERT INTO github_installations (github_installation_id, "
                 + "company_id, account_login, installation_status, linked_at) VALUES (77, ?, 'acme', 'ACTIVE', "

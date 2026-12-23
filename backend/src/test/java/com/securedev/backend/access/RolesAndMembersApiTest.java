@@ -219,6 +219,59 @@ class RolesAndMembersApiTest {
                 .andExpect(jsonPath("$.permissions", hasItems("members.manage", "roles.manage")));
     }
 
+    @Test
+    void aTeamLeadCannotRaiseThemselvesTouchOwnersOrAdminsAndOnlyGivesRolesWithinTheirOwn() throws Exception {
+        UserAccount admin = person("ADMIN", null);
+        MockHttpSession ownerSession = sessionOf(owner);
+        Long teamLead = createRole(ownerSession, "Team lead " + suffix, "members.invite", "members.manage",
+                "project.members.manage").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()
+                .transform(body -> ((Number) JsonPath.read(body, "$.customRoleId")).longValue());
+        UserAccount lead = person("CUSTOM", teamLead);
+        UserAccount viewer = person("VIEWER", null);
+        MockHttpSession leadSession = sessionOf(lead);
+
+        changeRole(leadSession, lead, "ADMIN").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("You can't give a role with permissions you don't have yourself"));
+        changeRole(leadSession, owner, "VIEWER").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only owners can change or remove an owner"));
+        changeRole(leadSession, admin, "VIEWER").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("This member's role has permissions you don't have"));
+        mockMvc.perform(delete("/api/v1/members/{id}", admin.getUserAccountId()).session(leadSession))
+                .andExpect(status().isForbidden());
+        createRole(leadSession, "Escalated " + suffix, "github.manage").andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/roles").session(leadSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[?(@.role == 'OWNER')].grantable").value(org.hamcrest.Matchers.contains(false)))
+                .andExpect(jsonPath("$.roles[?(@.role == 'ADMIN')].grantable").value(org.hamcrest.Matchers.contains(false)))
+                .andExpect(jsonPath("$.roles[?(@.role == 'DEVELOPER')].grantable").value(org.hamcrest.Matchers.contains(false)))
+                .andExpect(jsonPath("$.roles[?(@.role == 'VIEWER')].grantable").value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$.roles[?(@.role == 'CUSTOM')].grantable").value(org.hamcrest.Matchers.contains(true)));
+        changeRole(leadSession, viewer, "CUSTOM:" + teamLead).andExpect(status().isBadRequest()); // not a role name
+        mockMvc.perform(put("/api/v1/members/{id}/role", viewer.getUserAccountId()).session(leadSession)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"customRoleId\":" + teamLead + "}"))
+                .andExpect(status().isOk()); // a role within their own permissions
+
+        SharedProject project = projectOwnedBy(owner);
+        projectMemberRepository.save(new ProjectMember(project, lead, ProjectMemberRole.MEMBER, null, owner));
+        assertTrue(!may(lead, project.getSharedProjectId(), Permission.PROJECT_CODE_WRITE), "read-only in code");
+        assertTrue(may(lead, project.getSharedProjectId(), Permission.PROJECT_MEMBERS_MANAGE));
+        assertTrue(!may(lead, project.getSharedProjectId(), Permission.PROJECT_SETTINGS_MANAGE));
+        assertEquals("CUSTOM", jdbcTemplate.queryForObject("SELECT company_role FROM user_accounts WHERE user_account_id = ?",
+                String.class, lead.getUserAccountId())); // unchanged by the refused attempts
+    }
+
+    @Test
+    void theOnlyActiveOwnerCannotBeRemovedEvenByAnotherOwnerWhoHasNotJoinedYet() throws Exception {
+        UserAccount legacyOwner = person("OWNER", null);
+        jdbcTemplate.update("UPDATE user_accounts SET user_status = 'INVITED' WHERE user_account_id = ?",
+                legacyOwner.getUserAccountId());
+        mockMvc.perform(delete("/api/v1/members/{id}", owner.getUserAccountId()).session(sessionOf(legacyOwner)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The company needs at least one owner. Make someone else an owner first."));
+        changeRole(sessionOf(legacyOwner), owner, "ADMIN").andExpect(status().isConflict());
+        assertEquals("ACTIVE", jdbcTemplate.queryForObject("SELECT user_status FROM user_accounts WHERE user_account_id = ?",
+                String.class, owner.getUserAccountId()));
+    }
+
     // ---------- helpers ----------
 
     private boolean may(UserAccount userAccount, Long projectId, Permission permission) {

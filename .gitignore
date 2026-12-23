@@ -1,6 +1,7 @@
 # --- Secrets: never committed ---
 .env
 .env.*
+!.env.example
 *.pem
 .api-test-session*
 .mysql-readonly.cnf

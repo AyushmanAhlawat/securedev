@@ -28,7 +28,7 @@ import java.time.Instant;
 )
 public class GithubWebhookDelivery {
 
-    public static final int MAX_FAILURE_REASON_LENGTH = 255;
+    public static final int MAX_OUTCOME_REASON_LENGTH = 255;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -63,9 +63,9 @@ public class GithubWebhookDelivery {
     @Column(name = "status", nullable = false, length = 20)
     private GithubWebhookDeliveryStatus status;
 
-    /** Safe, fixed text only (never git output or payload values). */
-    @Column(name = "failure_reason", length = MAX_FAILURE_REASON_LENGTH)
-    private String failureReason;
+    /** Why it ended as it did (processed, ignored or failed): safe, fixed text only (never git output or payload values). */
+    @Column(name = "outcome_reason", length = MAX_OUTCOME_REASON_LENGTH)
+    private String outcomeReason;
 
     @Column(name = "received_at", nullable = false, updatable = false)
     private Instant receivedAt;
@@ -91,9 +91,9 @@ public class GithubWebhookDelivery {
     /** Records the worker's outcome. */
     public void finish(GithubWebhookDeliveryStatus finalStatus, String safeReason) {
         this.status = finalStatus;
-        this.failureReason = safeReason == null || safeReason.length() <= MAX_FAILURE_REASON_LENGTH
+        this.outcomeReason = safeReason == null || safeReason.length() <= MAX_OUTCOME_REASON_LENGTH
                 ? safeReason
-                : safeReason.substring(0, MAX_FAILURE_REASON_LENGTH);
+                : safeReason.substring(0, MAX_OUTCOME_REASON_LENGTH);
         this.processedAt = Instant.now();
     }
 
@@ -111,7 +111,7 @@ public class GithubWebhookDelivery {
     public Long getInstallationId() { return installationId; }
     public String getRepositoryFullName() { return repositoryFullName; }
     public GithubWebhookDeliveryStatus getStatus() { return status; }
-    public String getFailureReason() { return failureReason; }
+    public String getOutcomeReason() { return outcomeReason; }
     public Instant getReceivedAt() { return receivedAt; }
     public Instant getProcessedAt() { return processedAt; }
 }

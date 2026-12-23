@@ -40,6 +40,7 @@ describe("/settings/members", () => {
     const calls = openMembers(meFor("DONE"));
     expect(await screen.findByText("Dev Eloper")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2); // everyone except yourself
+    expect(screen.queryByLabelText("Role of Dana Owner")).toBeNull(); // your own role is read-only
     fireEvent.change(screen.getByLabelText("Role of Dev Eloper"), { target: { value: "VIEWER" } });
     expect(await screen.findByText("Role changed.")).toBeTruthy();
     expect(bodyOf("PUT", "/api/v1/members/2/role")).toEqual({ role: "VIEWER", customRoleId: null });

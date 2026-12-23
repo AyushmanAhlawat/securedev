@@ -86,6 +86,9 @@ class TerminalWebSocketApiTest {
     @Autowired
     private org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
 
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final List<WebSocket> openedWebSockets = new ArrayList<>();
     private String workspaceId;
@@ -278,6 +281,22 @@ class TerminalWebSocketApiTest {
         assertEquals(401, handshakeStatus(unusedTicket, ALLOWED_ORIGIN), "the unused ticket was dropped");
         org.mockito.Mockito.verify(workspaceContainerService)
                 .stopWorkspaceContainer(org.mockito.ArgumentMatchers.eq(workspaceId), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void aRemovalCommittedByTheMemberServiceClosesTheTerminalAfterTheCommit() throws Exception {
+        TerminalClient openTerminal = openShell();
+        when(workspaceService.listWorkspaceAccessOfUser(USER_ACCOUNT_ID)).thenReturn(List.of(
+                new com.securedev.backend.workspace.WorkspaceAccessState(workspaceId, SHARED_PROJECT_ID,
+                        com.securedev.backend.workspace.WorkspaceAccessState.Access.NONE)));
+        // Published inside a transaction (like MemberServiceImpl.removeMember): the clean-up runs after the commit.
+        transactionTemplate.executeWithoutResult(status -> {
+            applicationEventPublisher.publishEvent(
+                    new com.securedev.backend.member.MemberAccessChangedEvent(companyId, USER_ACCOUNT_ID, true));
+            assertFalse(openTerminal.closeCode.isDone(), "nothing happens before the commit");
+        });
+        assertEquals(1008, openTerminal.closeCode.get(1, TimeUnit.SECONDS));
+        assertEquals("Your access was removed", openTerminal.closeReason);
     }
 
     @Test

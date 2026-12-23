@@ -25,6 +25,9 @@ No history, logs or test output here. Keep under ~150 lines.
   project permission there. Read-only = `ProjectAccessGrant.canWriteCode` false, checked at every code write. Rules:
   no escalation, only owners manage owners, ≥1 owner. Invites: `/api/v1/invites` (token hash, 7 days, once; token
   only in bodies/email, never in a server URL); accept → authenticator enrolment (same as sign-up).
+- Local setup: `docs/local-setup.md`; settings templates `backend/.env.example` (a test checks every `${VAR}` is
+  listed and no value looks like a secret) and `frontend/.env.example` (VITE_* is public; lint refuses secret-like
+  names). Browser-only checks are collected in `docs/manual-checks.md`.
 - GitHub App settings that matter: the App must be **public** for other accounts to install it (GitHub shows 404
   otherwise; App settings → Advanced → Make public); organization permission **Members: read-only** is required
   for the org-owner check (O4-G1); user authorization during installation OFF; Setup URL = the frontend's
@@ -85,9 +88,10 @@ No history, logs or test output here. Keep under ~150 lines.
 - **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
   deferred to O5.
 - **O4 Step A** Onboarding gate, Connect GitHub (option A), choose repositories (V5), mock data removed — done.
-- **O3 Step 1** Roles, permissions, invites, members API (V6), backend — committed (`c2dc1b5`).
-- **O3 Step 2** UI: onboarding invite step, Home invite card, account menu, /settings/members, /settings/roles,
-  project "Manage access", /invite/accept (reuses the sign-up authenticator page) — checkpoint pending.
+- **O3** Roles, permissions, invites (V6), members/roles/invite UI, O3-B1 (authenticator double set-up), O3-G4
+  (removal/downgrade take effect at once), G-O4 (V7 `outcome_reason`), local setup templates — on
+  `feature/o3-roles-invites`, checkpoint pending. Open: re-invite DM Infotech, then remove the legacy GitHub sign-in
+  (`docs/manual-checks.md`).
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -95,7 +99,7 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Open gaps / decisions
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
-- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations, V6 roles/invites); G-O4 rename still open.
+- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations, V6 roles/invites, V7 G-O4 rename).
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side.
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).
 - **F/G leftovers:** member push/commit checks F-FU2, G-FU1; A/B Postman collection not created.
