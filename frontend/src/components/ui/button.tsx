@@ -12,6 +12,7 @@ const buttonVariants = cva(
         default: "bg-action text-on-action hover:bg-action/90",
         outline: "border border-line bg-transparent text-ink hover:bg-selected",
         ghost: "text-muted hover:bg-selected hover:text-ink",
+        destructive: "bg-bad text-on-bad hover:bg-bad/90",
         accent: "border border-action text-action hover:bg-action/10",
         link: "text-action underline-offset-4 hover:underline px-0",
       },

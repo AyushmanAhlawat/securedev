@@ -85,8 +85,9 @@ No history, logs or test output here. Keep under ~150 lines.
 - **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
   deferred to O5.
 - **O4 Step A** Onboarding gate, Connect GitHub (option A), choose repositories (V5), mock data removed — done.
-- **O3 Step 1** Roles, permissions, invites, members API (V6), backend — checkpoint pending (branch
-  `feature/o3-roles-invites`).
+- **O3 Step 1** Roles, permissions, invites, members API (V6), backend — committed (`c2dc1b5`).
+- **O3 Step 2** UI: onboarding invite step, Home invite card, account menu, /settings/members, /settings/roles,
+  project "Manage access", /invite/accept (reuses the sign-up authenticator page) — checkpoint pending.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.

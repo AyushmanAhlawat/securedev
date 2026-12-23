@@ -13,6 +13,11 @@ function openAt(path: string) {
   return router;
 }
 
+const ROLES_AND_PROJECTS = {
+  "/api/v1/roles": { status: 200, body: { permissions: [], roles: [] } },
+  "/api/v1/projects": { status: 200, body: [] },
+};
+
 const ONBOARDING_ONLY = {
   "/api/v1/onboarding/repositories": { status: 200, body: [] },
   "/api/v1/onboarding/github/connect": { status: 200, body: { status: "NONE", expiresAt: null, githubLogin: null,
@@ -26,11 +31,13 @@ describe("the signed-in gate", () => {
     ["INVITE_TEAM", "/onboarding/invite", "Invite your team"],
   ] as [OnboardingStep, string, string][])(
     "%s: /home typed by hand opens %s and loads no project data", async (step, path, heading) => {
-      const calls = fakeApi({ "/api/v1/me": { status: 200, body: meFor(step) }, ...ONBOARDING_ONLY });
+      const calls = fakeApi({ "/api/v1/me": { status: 200, body: meFor(step) }, ...ONBOARDING_ONLY, ...ROLES_AND_PROJECTS });
       const router = openAt("/home");
       expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
       expect(router.state.location.pathname).toBe(path);
-      expect(calls.some((call) => /\/api\/v1\/(projects|workspaces|me\/notifications)/.test(call))).toBe(false);
+      // The server gates project data until GitHub and a repository exist; the invite step may list projects.
+      const allowed = step === "INVITE_TEAM" ? /\/api\/v1\/(workspaces|me\/notifications)/ : /\/api\/v1\/(projects|workspaces|me\/notifications)/;
+      expect(calls.some((call) => allowed.test(call))).toBe(false);
       expect(screen.queryByText("Your projects")).toBeNull();
     });
 
@@ -55,6 +62,8 @@ describe("the signed-in gate", () => {
       "/api/v1/me": { status: 200, body: meFor("DONE") },
       "/api/v1/projects": { status: 200, body: [{ sharedProjectId: 7, githubRepoFullName: "acme/shop",
         defaultBranchName: "main", myProjectMemberRole: "OWNER", mySharedFolderPath: null, sharedProjectStatus: "ACTIVE" }] },
+      "/api/v1/members": { status: 200, body: [{}, {}] },
+      "/api/v1/invites": { status: 200, body: [] },
     });
     const router = openAt("/onboarding/github");
     expect(await screen.findByText("acme/shop")).toBeTruthy();

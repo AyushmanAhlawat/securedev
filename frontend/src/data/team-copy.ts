@@ -1,0 +1,145 @@
+// Text for inviting people, members, roles, project access and accepting an invite.
+
+export const INVITE_FORM_COPY = {
+  emailLabel: "Email",
+  emailPlaceholder: "name@company.com",
+  roleLabel: "Role",
+  rolePlaceholder: "Choose a role",
+  projectsLabel: "Projects",
+  projectPlaceholder: "Choose a project",
+  noProjectsHint: "No project access yet: they can be added to projects later.",
+  wholeProject: "Whole project",
+  folder: "One folder",
+  folderLabel: "Folder",
+  folderPlaceholder: "src/payments",
+  addProject: "Add a project",
+  removeProject: "Remove this project",
+  addPerson: "Add another person",
+  removePerson: "Remove this person",
+  send: (count: number) => (count === 1 ? "Send invite" : `Send ${count} invites`),
+  sending: "Sending…",
+  sent: (count: number) => (count === 1 ? "Invite sent." : `${count} invites sent.`),
+  rowFailed: "Not sent:",
+  needsEmailAndRole: "Each person needs an email and a role.",
+  needsFolder: "Enter the folder for each folder share.",
+};
+
+export const INVITE_LIST_COPY = {
+  title: "Sent invites",
+  empty: "No invites yet.",
+  statuses: { PENDING: "Pending", EXPIRED: "Expired", ACCEPTED: "Accepted", REVOKED: "Withdrawn" } as Record<string, string>,
+  expires: (date: string) => `expires ${date}`,
+  noProjects: "no projects",
+  wholeProject: "whole project",
+  resend: "Resend",
+  revoke: "Withdraw",
+  revokeTitle: "Withdraw this invite?",
+  revokeBody: (email: string) => `The link sent to ${email} stops working.`,
+};
+
+export const INVITE_TEAM_COPY = {
+  cardTitle: "Invite your team",
+  cardBodyAlone: "You're the only one here. Invite teammates and choose which projects (or folders) they can open.",
+  cardBodyPending: (count: number) => (count === 1 ? "1 invite is waiting to be accepted." : `${count} invites are waiting to be accepted.`),
+  cardAction: "Invite people",
+  dialogTitle: "Invite people",
+  loading: "Loading roles and projects…",
+  close: "Close",
+};
+
+export const MEMBERS_COPY = {
+  title: "Members",
+  subtitle: "Everyone in your company, their role and what they can open.",
+  invite: "Invite people",
+  loading: "Loading members…",
+  columns: { name: "Name", role: "Role", status: "Status", lastSignIn: "Last sign-in", projects: "Projects", actions: "" },
+  you: "you",
+  statuses: { ACTIVE: "Active", INVITED: "Invite not accepted" } as Record<string, string>,
+  never: "never",
+  remove: "Remove",
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeBody: "They are signed out everywhere, lose every project, and can't sign in again. Their workspaces stay for you to review.",
+  roleChanged: "Role changed.",
+  roleLabel: (name: string) => `Role of ${name}`,
+  inviteExisting: "Send invite",
+  noAccess: "Your role does not allow managing members.",
+};
+
+export const ROLES_COPY = {
+  title: "Roles",
+  subtitle: "Built-in roles can't be changed. Custom roles pick permissions from the list below.",
+  loading: "Loading roles…",
+  builtIn: "Built-in",
+  custom: "Custom roles",
+  noCustom: "No custom roles yet.",
+  members: (count: number) => (count === 1 ? "1 member" : `${count} members`),
+  ownerNote: "Plus what only owners do: manage owners.",
+  noPermissions: "No permissions: can view the projects they are added to.",
+  create: "New custom role",
+  edit: "Edit",
+  delete: "Delete",
+  save: "Save role",
+  saving: "Saving…",
+  cancel: "Cancel",
+  nameLabel: "Role name",
+  permissionsLabel: "Permissions",
+  notYours: "You don't have this permission, so you can't give it.",
+  deleteTitle: (name: string) => `Delete ${name}?`,
+  deleteBody: "Only possible when no member or pending invite uses it.",
+  scopes: { COMPANY: "Company", PROJECT: "In projects" } as Record<string, string>,
+  noAccess: "Your role does not allow managing roles.",
+};
+
+export const PROJECT_ACCESS_COPY = {
+  action: "Manage access",
+  title: (project: string) => `Access to ${project}`,
+  loading: "Loading who has access…",
+  owner: "owner",
+  wholeProject: "Whole project",
+  folderLabel: (name: string) => `Folder for ${name}`,
+  saveFolder: "Save",
+  remove: "Remove",
+  removeTitle: (name: string) => `Remove ${name} from this project?`,
+  removeBody: "Their workspace for this project is deleted. Work they already pushed stays on GitHub.",
+  addTitle: "Add a teammate",
+  memberLabel: "Teammate",
+  memberPlaceholder: "Choose a member",
+  add: "Add",
+  inviteTitle: "Or invite someone new",
+  close: "Close",
+};
+
+export const INVITE_ACCEPT_COPY = {
+  checking: "Checking your invite…",
+  title: (company: string) => `Join ${company}`,
+  subtitle: (inviter: string, role: string) => `${inviter} invited you as ${role}.`,
+  emailLabel: "Email",
+  nameLabel: "Your name",
+  passwordLabel: "Choose a password",
+  passwordHint: "At least 12 characters. A few unusual words work well.",
+  accept: "Accept and continue",
+  accepting: "Joining…",
+  missingToken: "This invite link is incomplete. Open the link from your email again.",
+  invalidTitle: "This invite can't be used",
+  signIn: "Go to sign-in",
+  authenticatorStep: { current: 2, total: 2 },
+  acceptStep: { current: 1, total: 2 },
+};
+
+export const MENU_COPY = {
+  open: (name: string) => `Account menu for ${name}`,
+  invite: "Invite people",
+  settings: "Settings",
+  signOut: "Sign out",
+};
+
+export const EXISTING_INVITE_COPY = {
+  title: (name: string) => `Send ${name} an invite`,
+  body: "They keep every project and folder they can open today. The link lets them choose a password and set up an authenticator; after that they sign in like everyone else.",
+  emailLabel: "Their email",
+  roleLabel: "Role",
+  send: "Send invite",
+  sending: "Sending…",
+  loading: "Loading roles…",
+  close: "Close",
+};

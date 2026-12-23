@@ -7,6 +7,7 @@ export type Me = {
   user: { userAccountId: number; displayName: string | null; email: string | null; githubLogin: string | null };
   company: { companyId: number; name: string; slug: string };
   role: string;
+  roleName: string;
   permissions: string[];
   onboarding: { githubConnected: boolean; projectCount: number; nextStep: OnboardingStep };
 };

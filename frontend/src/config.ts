@@ -26,9 +26,14 @@ export const appConfig = {
     onboardingPending: "/onboarding/pending",
     onboardingPrefix: "/onboarding",
     workspace: "/workspace",
+    settingsMembers: "/settings/members",
+    settingsRoles: "/settings/roles",
+    inviteAccept: "/invite/accept",
+    inviteAuthenticator: "/invite/authenticator",
   },
   /** The permission that may connect GitHub and choose repositories (until O3: company owners). */
   githubManagePermission: "github.manage",
+  projectsCreatePermission: "projects.create",
   /** The GitHub window of "Connect GitHub", and how often the page asks the server while it waits. */
   githubPopup: { width: 1000, height: 800, pollIntervalMs: 3000 },
 } as const;
