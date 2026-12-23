@@ -79,6 +79,12 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
   const project = overview.project;
   const canWrite = overview.permissions.includes(PERMISSIONS.projectCodeWrite) && !project.readOnly;
   const policy = useApiResource(useCallback((signal: AbortSignal) => workspaceApi.antiLeakPolicy(workspaceId, signal), [workspaceId]));
+  // The project's copy limit and watermark may change meanwhile: read again whenever the window gets focus.
+  const { reload: reloadPolicy } = policy;
+  useEffect(() => {
+    window.addEventListener("focus", reloadPolicy);
+    return () => window.removeEventListener("focus", reloadPolicy);
+  }, [reloadPolicy]);
   const sync = useApiResource(useCallback((signal: AbortSignal) => workspaceApi.syncStatus(workspaceId, signal), [workspaceId]));
   // Until the project's policy is known, nothing may be copied.
   const copyLineLimit = policy.state.kind === "ready" ? policy.state.data.copyLineLimit : 0;

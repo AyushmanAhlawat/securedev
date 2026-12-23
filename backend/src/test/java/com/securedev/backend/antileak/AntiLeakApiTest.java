@@ -51,6 +51,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AntiLeakApiTest {
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Autowired
     private TestTenants testTenants;
     /** Feature O1: every test works in a fresh company. */
     private Long companyId;
@@ -148,7 +150,7 @@ class AntiLeakApiTest {
                 .andExpect(jsonPath("$.watermarkEnabled").value(false));
 
         List<String> settingsChanges = auditTargetsOf("ANTI_LEAK_SETTINGS_CHANGED");
-        assertTrue(settingsChanges.contains("copyLineLimit 10 -> 5, watermark on -> on"), settingsChanges.toString());
+        assertTrue(settingsChanges.contains("copyLineLimit 10 -> 5"), settingsChanges.toString());
         assertTrue(settingsChanges.contains("copyLineLimit 5 -> 0, watermark on -> off"), settingsChanges.toString());
         assertEquals(2, settingsChanges.size(), "the member's refused PUT is not recorded as a change");
     }
@@ -169,6 +171,48 @@ class AntiLeakApiTest {
         signInAs(registerUser("al-stranger-" + uniqueSuffix));
         mockMvc.perform(get("/api/v1/projects/{id}/anti-leak-settings", sharedProjectId))
                 .andExpect(status().isNotFound());
+    }
+
+    // ---------- the project's Anti-leak tab (workspace polish Step 3) ----------
+
+    @Test
+    void theTabShowsWhatTheServerDecidesAndOnlyProjectSettingsManagersMayEdit() throws Exception {
+        mockMvc.perform(get("/api/v1/projects/{id}/anti-leak-settings", sharedProjectId))
+                .andExpect(jsonPath("$.canEdit").value(true))
+                .andExpect(jsonPath("$.bulkReadDetectionEnabled").value(true))
+                .andExpect(jsonPath("$.bulkReadThreshold").value(200))
+                .andExpect(jsonPath("$.alwaysOn").value(org.hamcrest.Matchers.contains("NO_DOWNLOADS", "FILES_STAY_ON_SERVER",
+                        "GIT_ISOLATION", "SERVER_READ_LIMITS", "AUDIT_LOGGING")))
+                .andExpect(jsonPath("$.comingLater").value(org.hamcrest.Matchers.contains("BLUR_ON_FOCUS_LOSS", "SCREENSHOT_DETECTION")));
+        signInAs(memberUserAccount);
+        mockMvc.perform(get("/api/v1/projects/{id}/anti-leak-settings", sharedProjectId)).andExpect(jsonPath("$.canEdit").value(false));
+        jdbcTemplate.update("UPDATE user_accounts SET company_role = 'VIEWER' WHERE user_account_id = ?", memberUserAccount.getUserAccountId());
+        mockMvc.perform(get("/api/v1/projects/{id}/anti-leak-settings", sharedProjectId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.canEdit").value(false));
+        putSettings("{\"copyLineLimit\":3,\"watermarkEnabled\":true}").andExpect(status().isForbidden());
+        // An admin who is not a member of the project: the settings need membership (O3-G3).
+        UserAccount admin = registerUser("al-admin-" + uniqueSuffix);
+        jdbcTemplate.update("UPDATE user_accounts SET company_role = 'ADMIN' WHERE user_account_id = ?", admin.getUserAccountId());
+        signInAs(admin);
+        mockMvc.perform(get("/api/v1/projects/{id}/anti-leak-settings", sharedProjectId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void bulkReadDetectionIsAProjectSettingAuditedOldToNew() throws Exception {
+        putSettings("{\"copyLineLimit\":10,\"watermarkEnabled\":true,\"bulkReadDetectionEnabled\":false,\"bulkReadThreshold\":50}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bulkReadDetectionEnabled").value(false))
+                .andExpect(jsonPath("$.bulkReadThreshold").value(50));
+        putSettings("{\"copyLineLimit\":10,\"watermarkEnabled\":true}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.bulkReadThreshold").value(50)); // left out = kept
+        for (String invalid : List.of("{\"copyLineLimit\":10,\"watermarkEnabled\":true,\"bulkReadThreshold\":9}",
+                "{\"copyLineLimit\":10,\"watermarkEnabled\":true,\"bulkReadThreshold\":10001}",
+                "{\"copyLineLimit\":10,\"watermarkEnabled\":true,\"bulkReadDetectionEnabled\":\"maybe\"}")) {
+            putSettings(invalid).andExpect(status().isBadRequest());
+        }
+        assertEquals(List.of("bulk-read detection on -> off, bulk-read threshold 200 -> 50"),
+                auditTargetsOf("ANTI_LEAK_SETTINGS_CHANGED"), "only what changed; an unchanged save records nothing");
+        // The alert to the members (written after the commit) is checked in AlertsApiTest: this class rolls back.
     }
 
     // ---------- workspace policy (H11) ----------

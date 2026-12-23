@@ -134,6 +134,25 @@ class AlertsApiTest {
     }
 
     @Test
+    void antiLeakAndPreviewChangesAlertTheProjectsMembersWithALinkToTheTab() throws Exception {
+        mockMvc.perform(put("/api/v1/projects/{id}/anti-leak-settings", payflow.getSharedProjectId()).session(sessionOf(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"copyLineLimit\":3,\"watermarkEnabled\":true}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/projects/{id}/preview-settings", payflow.getSharedProjectId()).session(sessionOf(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"previewEnabled\":true}"))
+                .andExpect(status().isOk());
+        String tab = "/projects/" + payflow.getSharedProjectId() + "?section=anti-leak";
+        assertEquals(List.of("ANTI_LEAK_SETTINGS_CHANGED " + tab, "PREVIEW_ENABLED " + tab), jdbcTemplate.queryForList(
+                "SELECT CONCAT(alert_type, ' ', link_route) FROM user_alerts WHERE recipient_user_account_id = ? ORDER BY alert_id",
+                String.class, developer.getUserAccountId()));
+        assertEquals(List.of("Anti-leak settings of acme-" + suffix + "/payflow changed"), jdbcTemplate.queryForList(
+                "SELECT title FROM user_alerts WHERE recipient_user_account_id = ? AND alert_type = 'ANTI_LEAK_SETTINGS_CHANGED'",
+                String.class, developer.getUserAccountId()));
+        assertTrue(typesOf(owner).stream().noneMatch("ANTI_LEAK_SETTINGS_CHANGED"::equals), "never to whoever changed it");
+        assertTrue(typesOf(viewer).isEmpty(), "not a member of the project");
+    }
+
+    @Test
     void aSignInAlertsOnlyTheAccountThatSignedIn() {
         companyContext.runAs(companyId, () -> auditService.recordAuditEvent(AuditEventType.LOGIN_SUCCEEDED,
                 developer.getUserAccountId(), null, "method: authenticator"));

@@ -131,6 +131,12 @@ class SchemaMigrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM company_role_permissions", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM invites WHERE custom_role_id IS NULL", Integer.class));
 
+        // V10: an existing project's bulk-read detection is on, at the server's threshold until one is set (10..10000).
+        assertEquals(List.of("true null"), jdbc.queryForList("SELECT CONCAT(CASE WHEN bulk_read_detection_enabled THEN 'true' ELSE "
+                + "'false' END, ' ', COALESCE(CAST(bulk_read_threshold AS CHAR), 'null')) FROM project_anti_leak_settings", String.class));
+        assertThrows(Exception.class, () -> jdbc.update("UPDATE project_anti_leak_settings SET bulk_read_threshold = 5"));
+        jdbc.update("UPDATE project_anti_leak_settings SET bulk_read_threshold = 50");
+
         // V9: one view state per member and workspace, gone with its workspace; one settings row per member.
         jdbc.update("INSERT INTO workspace_view_states (company_id, workspace_id, user_account_id, view_state_json, updated_at) "
                 + "VALUES (?, 'ws-1', 2, '{}', CURRENT_TIMESTAMP)", companyId);

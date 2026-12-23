@@ -33,6 +33,20 @@ export type ServicesStatus = { definitionVersion?: number; services?: { alias: s
 
 export type Announcement = { announcementId: number; sharedProjectId: number; category: string | null; title: string; body: string; createdAt: string };
 
+/** A project's anti-leak settings as the server returns them (it decides what is editable, locked or coming). */
+export type AntiLeakSettings = {
+  copyLineLimit: number;
+  watermarkEnabled: boolean;
+  bulkReadDetectionEnabled: boolean;
+  bulkReadThreshold: number;
+  canEdit: boolean;
+  alwaysOn: string[];
+  comingLater: string[];
+  updatedAt: string | null;
+};
+
+export type AntiLeakChange = Pick<AntiLeakSettings, "copyLineLimit" | "watermarkEnabled" | "bulkReadDetectionEnabled" | "bulkReadThreshold">;
+
 export type AuditEvent = { auditEventId: number; auditEventType: string; actorUserAccountId: number | null; auditTargetDescription: string | null; occurredAt: string };
 
 const base = (projectId: number) => `/api/v1/projects/${projectId}`;
@@ -59,5 +73,7 @@ export const projectPageApi = {
   postAnnouncement: (projectId: number, announcement: { title: string; body: string; category: string }) =>
     api.post<Announcement>(`${base(projectId)}/announcements`, announcement),
   deleteAnnouncement: (projectId: number, id: number) => api.delete<void>(`${base(projectId)}/announcements/${id}`),
+  antiLeak: (projectId: number, signal?: AbortSignal) => api.get<AntiLeakSettings>(`${base(projectId)}/anti-leak-settings`, signal),
+  saveAntiLeak: (projectId: number, change: AntiLeakChange) => api.put<AntiLeakSettings>(`${base(projectId)}/anti-leak-settings`, change),
   auditEvents: (projectId: number, signal?: AbortSignal) => api.get<AuditEvent[]>(`${base(projectId)}/audit-events?limit=50`, signal),
 };

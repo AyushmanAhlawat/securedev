@@ -686,3 +686,18 @@ describe("autosave and the saved view", () => {
     restore();
   });
 });
+
+describe("the anti-leak policy", () => {
+  it("is read again when the window gets focus, so a new copy limit applies without a reload", async () => {
+    let limit = 5;
+    openWorkspace({ extra: { [`GET ${WS}/anti-leak-policy`]: () => ({ status: 200, body: { copyLineLimit: limit, watermarkEnabled: true, watermarkText: "x" } }),
+      [`POST ${WS}/security-events`]: { status: 202 } } });
+    await openApp();
+    limit = 0;
+    fireEvent.focus(window);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fireEvent.click(screen.getByRole("button", { name: "Copy too much" }));
+    expect(await screen.findByText("Copying is turned off for this project.")).toBeTruthy();
+  });
+});
+

@@ -6,7 +6,7 @@ import { AppLayout } from "@/components/layout/app-layout";
 import { AnnouncementsSection } from "@/components/project/announcements-section";
 import { AuditSection } from "@/components/project/audit-section";
 import { BuildFilesSection } from "@/components/project/build-files-section";
-import { PreviewSection } from "@/components/project/preview-section";
+import { AntiLeakSection } from "@/components/project/anti-leak-section";
 import { ServicesSection } from "@/components/project/services-section";
 import { ToolchainsSection } from "@/components/project/toolchains-section";
 import { ProjectAccessDialog } from "@/components/team/project-access-dialog";
@@ -26,7 +26,7 @@ import { useApiResource } from "@/lib/use-api-resource";
 
 const SECTION_DESCRIPTIONS: Partial<Record<ProjectSectionId, string>> = {
   access: copy.access.body, "build-files": copy.buildFiles.body, toolchains: copy.toolchains.body, services: copy.services.body,
-  preview: copy.preview.body, announcements: copy.announcements.body, audit: copy.audit.body,
+  "anti-leak": copy.antiLeak.body, announcements: copy.announcements.body, audit: copy.audit.body,
 };
 
 /** /projects/:projectId: the project's overview and the sections this member may see (the server decides). */
@@ -101,7 +101,7 @@ function SectionBody({ id, project, holds, canInvite, reload }: {
       case "build-files": return <BuildFilesSection projectId={projectId} canEdit={holds(PERMISSIONS.projectSettingsManage)} />;
       case "toolchains": return <ToolchainsSection projectId={projectId} canEdit={holds(PERMISSIONS.projectSettingsManage)} />;
       case "services": return <ServicesSection projectId={projectId} canConfirm={holds(PERMISSIONS.projectServicesConfirm)} workspaceId={project.workspaceId} />;
-      case "preview": return <PreviewSection projectId={projectId} canEdit={holds(PERMISSIONS.projectPreviewManage)} />;
+      case "anti-leak": return <AntiLeakSection projectId={projectId} canEditPreview={holds(PERMISSIONS.projectPreviewManage)} />;
       case "announcements": return <AnnouncementsSection projectId={projectId} canPost={holds(PERMISSIONS.projectSettingsManage)} />;
       case "audit": return <AuditSection projectId={projectId} />;
     }

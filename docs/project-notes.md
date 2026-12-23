@@ -93,14 +93,10 @@ No history, logs or test output here. Keep under ~150 lines.
     `docs/manual-checks.md`.
   - I-B1 (found by the gate): the toolchains answer could say `toolchainReady: true` next to a tool still shown
     INSTALLING (state and readiness read separately); now one install lookup per tool gives both.
-- **O1** Flyway, companies, tenant scoping, company folders, Docker labels — done and live (`5102224`; O1-B1..B3 fixed).
+- **O** Accounts, companies, roles (O1–O5) — built and isolation-tested; details and test map in
+  `backend/api-tests/feature-o-status.md`. Open: re-invite DM Infotech, then remove the legacy GitHub sign-in; the
+  O2 browser checks (`docs/manual-checks.md`).
 - **Frontend Part 3** React 19 + Vite + Tailwind v4 import, API module, auth pages on the O2 contract — done (`d0bfe15`).
-- **O2** Accounts, sign-up, authenticator, sign-in, sessions, password reset, CSRF/CORS — built; manual checks
-  deferred to O5.
-- **O4 Step A** Onboarding gate, Connect GitHub (option A), choose repositories (V5), mock data removed — done.
-- **O3** Roles, permissions, invites (V6), members/roles/invite UI, O3-B1 (authenticator double set-up), O3-G4
-  (removal/downgrade take effect at once), G-O4 (V7 `outcome_reason`), local setup templates — merged (PR #1). Open: re-invite DM Infotech, then remove the legacy GitHub sign-in
-  (`docs/manual-checks.md`).
 - **Home (Part B)** Role-aware Home on `feature/home-dashboard`: `GET /api/v1/home` (projects, resume, updates,
   activity mine/team, admin summary; server-filtered), alerts (V8 `user_alerts`, 16 types made from audit events via
   `AuditAlertRouter` + direct hooks; `/api/v1/me/alerts`, 90-day cleanup), announcement categories
@@ -139,7 +135,18 @@ No history, logs or test output here. Keep under ~150 lines.
   re-check pending, session file expired). Autosave on by default (1.5 s after typing, one save in flight per file,
   409 → conflict dialog, per-user switch stored server-side, V9 `user_editor_settings`); saved view state per member +
   workspace (V9 `workspace_view_states`: tab paths, active tab, cursor/scroll, panels; scope-filtered on read, never
-  content); blocked cut never reaches the editor.
+  content); blocked cut never reaches the editor. Step 2 committed (`aadd650`).
+  Step 3 built: project page "Anti-leak" tab (replaces the separate App preview tab, which it contains): copy limit
+  (0 = blocked), watermark, bulk-read detection on/off + threshold (V10, per project; the read limiter counts distinct
+  files per user and project), app preview; always-on items (no downloads, files stay on the server, git isolation,
+  server read limits, audit logging) and coming-later items (blur on focus loss, screenshot detection — W5) come from
+  the server as keys. Edit: project.settings.manage (preview: project.preview.manage). Audit lists only changed
+  settings (old -> new); members get an ANTI_LEAK_SETTINGS_CHANGED / PREVIEW_ENABLED / PREVIEW_DISABLED alert linking
+  to the tab; the workspace re-reads its policy on window focus. Live-baseline schema input now lives in
+  `backend/.local-test-data/` (git-ignored; see docs/local-setup.md).
+  Step 4 (O5) built: isolation tests in `isolation/` (endpoint matrix generated from the controllers, separation of
+  folders/Docker/webhooks/tickets, enumeration, A–K/I–I4/C2 flows under the company sign-in); O5-B1 and O5-B2 fixed
+  (see feature-o-status.md).
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
@@ -147,7 +154,8 @@ No history, logs or test output here. Keep under ~150 lines.
 ## Open gaps / decisions
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
-- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations, V6 roles/invites, V7 G-O4 rename).
+- **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations,
+  V6 roles/invites, V7 G-O4 rename, V8 alerts, V9 editor settings/view state, V10 bulk-read settings).
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side. `copyLineLimit` = the most
   lines copied at once, **0 = copying blocked** (H's policy definition; the workspace UI follows it).
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).

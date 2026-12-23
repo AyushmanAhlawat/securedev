@@ -29,6 +29,8 @@ public class ProjectAntiLeakSettings {
     public static final boolean DEFAULT_WATERMARK_ENABLED = true;
     public static final int MIN_COPY_LINE_LIMIT = 0;
     public static final int MAX_COPY_LINE_LIMIT = 200;
+    public static final int MIN_BULK_READ_THRESHOLD = 10;
+    public static final int MAX_BULK_READ_THRESHOLD = 10_000;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,6 +50,14 @@ public class ProjectAntiLeakSettings {
 
     @Column(nullable = false)
     private boolean watermarkEnabled;
+
+    /** Bulk-read detection for this project (BULK_READ_SUSPECTED + alert); reads are never blocked by it. */
+    @Column(nullable = false)
+    private boolean bulkReadDetectionEnabled = true;
+
+    /** Distinct files within the window that count as a bulk read; null = the server's default. */
+    @Column
+    private Integer bulkReadThreshold;
 
     @Column(nullable = false)
     private Long updatedByUserAccountId;
@@ -74,9 +84,17 @@ public class ProjectAntiLeakSettings {
         this.updatedAt = Instant.now();
     }
 
-    public void changeSettings(int copyLineLimit, boolean watermarkEnabled, Long updatedByUserAccountId) {
+    /** null for a bulk-read field keeps its current value. */
+    public void changeSettings(int copyLineLimit, boolean watermarkEnabled, Boolean bulkReadDetectionEnabled,
+                               Integer bulkReadThreshold, Long updatedByUserAccountId) {
         this.copyLineLimit = copyLineLimit;
         this.watermarkEnabled = watermarkEnabled;
+        if (bulkReadDetectionEnabled != null) {
+            this.bulkReadDetectionEnabled = bulkReadDetectionEnabled;
+        }
+        if (bulkReadThreshold != null) {
+            this.bulkReadThreshold = bulkReadThreshold;
+        }
         this.updatedByUserAccountId = updatedByUserAccountId;
     }
 
@@ -85,6 +103,8 @@ public class ProjectAntiLeakSettings {
     public Long getSharedProjectId() { return sharedProjectId; }
     public int getCopyLineLimit() { return copyLineLimit; }
     public boolean isWatermarkEnabled() { return watermarkEnabled; }
+    public boolean isBulkReadDetectionEnabled() { return bulkReadDetectionEnabled; }
+    public Integer getBulkReadThreshold() { return bulkReadThreshold; }
     public Long getUpdatedByUserAccountId() { return updatedByUserAccountId; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

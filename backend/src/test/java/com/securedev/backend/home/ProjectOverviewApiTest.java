@@ -53,6 +53,7 @@ class ProjectOverviewApiTest {
             new Section("/services", true, null),
             new Section("/preview-settings", true, null),
             new Section("/announcements", true, null),
+            new Section("/anti-leak-settings", true, null),
             new Section("/audit-events", true, "audit.view"));
 
     @Autowired private MockMvc mockMvc;

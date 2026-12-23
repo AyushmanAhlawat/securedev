@@ -20,13 +20,17 @@ function openProject(me: ReturnType<typeof meFor>, project: Record<string, unkno
   return calls;
 }
 
+const ANTI_LEAK = { copyLineLimit: 10, watermarkEnabled: true, bulkReadDetectionEnabled: true, bulkReadThreshold: 200, canEdit: true,
+  alwaysOn: ["NO_DOWNLOADS", "FILES_STAY_ON_SERVER", "GIT_ISOLATION", "SERVER_READ_LIMITS", "AUDIT_LOGGING"],
+  comingLater: ["BLUR_ON_FOCUS_LOSS", "SCREENSHOT_DETECTION"], updatedAt: null };
+
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
 describe("/projects/:id per role", () => {
   it("an owner gets every section", async () => {
     openProject(meFor("DONE"), { memberCount: 3, canManageAccess: true, workspaceStatus: "RUNNING", commitsBehind: 2 }, ALL_PROJECT);
     expect(await screen.findByRole("heading", { level: 1, name: "acme/payflow" })).toBeTruthy();
-    expect(tabNames()).toEqual(["Overview", "Members & folders", "Build files", "Toolchains", "Services", "App preview",
+    expect(tabNames()).toEqual(["Overview", "Members & folders", "Build files", "Toolchains", "Services", "Anti-leak",
       "Announcements", "Audit log"]);
     expect(screen.getByText("2 commits behind")).toBeTruthy();
     expect(screen.getByText("3 members")).toBeTruthy();
@@ -39,7 +43,7 @@ describe("/projects/:id per role", () => {
       "GET /api/v1/projects/7/announcements": { status: 200, body: [] },
     });
     expect(await screen.findByText("Member · Folder src")).toBeTruthy();
-    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "App preview", "Announcements"]);
+    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "Anti-leak", "Announcements"]);
     fireEvent.click(screen.getByRole("tab", { name: "Build files" }));
     expect(await screen.findByText("package.json")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save build files" })).toBeNull();
@@ -120,7 +124,8 @@ describe("project sections with edit rights", () => {
       "PUT /api/v1/projects/7/preview-settings": { status: 200, body: { previewEnabled: true } },
       "GET /api/v1/projects/7/build-files": { status: 200, body: { sharedProjectId: 7, fileNames: ["package.json"], updatedAt: null } },
       "PUT /api/v1/projects/7/build-files": { status: 200, body: { sharedProjectId: 7, fileNames: ["package.json", "pom.xml"], updatedAt: null } },
-    }, "/projects/7?section=preview");
+      "GET /api/v1/projects/7/anti-leak-settings": { status: 200, body: ANTI_LEAK },
+    }, "/projects/7?section=anti-leak");
     expect(await screen.findByText("App preview is off.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(bodyOf("PUT", "/api/v1/projects/7/preview-settings")).toEqual({ previewEnabled: true }));
@@ -149,3 +154,58 @@ describe("project sections with edit rights", () => {
       env: { API_KEY: "local-dev-value" }, setup: ["npm ci"], run: { web: { command: "npm run dev", port: 5173 } } });
   });
 });
+
+describe("the Anti-leak tab", () => {
+  const owner = { ...meFor("DONE"), permissions: [...OWNER_PERMISSIONS] };
+
+  it("an owner changes the copy limit, watermark and bulk-read detection; the server's locked and coming-later items are shown", async () => {
+    const calls = openProject(owner, {}, ALL_PROJECT, {
+      "GET /api/v1/projects/7/anti-leak-settings": { status: 200, body: ANTI_LEAK },
+      "PUT /api/v1/projects/7/anti-leak-settings": { status: 200, body: { ...ANTI_LEAK, copyLineLimit: 0 } },
+      "GET /api/v1/projects/7/preview-settings": { status: 200, body: { previewEnabled: false } },
+    }, "/projects/7?section=anti-leak");
+    const limit = await screen.findByLabelText("Copy limit (lines per copy)") as HTMLInputElement;
+    expect(limit.value).toBe("10");
+    fireEvent.change(limit, { target: { value: "0" } });
+    fireEvent.click(screen.getByLabelText(/Show a watermark/));
+    fireEvent.change(screen.getByLabelText(/Files within 10 minutes/), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByText("Settings saved.")).toBeTruthy();
+    expect(bodyOf("PUT", "/api/v1/projects/7/anti-leak-settings")).toEqual({ copyLineLimit: 0, watermarkEnabled: false,
+      bulkReadDetectionEnabled: true, bulkReadThreshold: 50 });
+    const locked = screen.getByRole("list", { name: "Always on" });
+    expect(within(locked).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(locked).getByText(/Git isolation/)).toBeTruthy();
+    expect(within(locked).getAllByText("always on")).toHaveLength(5);
+    const coming = screen.getByRole("list", { name: "Coming later" });
+    expect((within(coming).getByLabelText("Screenshot detection") as HTMLInputElement).disabled).toBe(true);
+    expect(calls).toContain("GET /api/v1/projects/7/preview-settings");
+  });
+
+  it("turning bulk-read detection off disables its threshold; a threshold out of range can't be saved", async () => {
+    openProject(owner, {}, ALL_PROJECT, {
+      "GET /api/v1/projects/7/anti-leak-settings": { status: 200, body: ANTI_LEAK },
+      "GET /api/v1/projects/7/preview-settings": { status: 200, body: { previewEnabled: false } },
+    }, "/projects/7?section=anti-leak");
+    const threshold = await screen.findByLabelText(/Files within 10 minutes/) as HTMLInputElement;
+    fireEvent.change(threshold, { target: { value: "5" } });
+    expect((screen.getByRole("button", { name: "Save settings" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Detect bulk reading/));
+    expect(threshold.disabled).toBe(true);
+  });
+
+  it("a member without project.settings.manage sees every setting read-only, with no Save", async () => {
+    openProject(meFor("DONE", { owner: false }), { myRole: "MEMBER", folder: "src" }, ["project.code.write"], {
+      "GET /api/v1/projects/7/anti-leak-settings": { status: 200, body: { ...ANTI_LEAK, canEdit: false } },
+      "GET /api/v1/projects/7/preview-settings": { status: 200, body: { previewEnabled: true } },
+    }, "/projects/7?section=anti-leak");
+    expect(await screen.findByText("Your role can see these settings but not change them.")).toBeTruthy();
+    expect((screen.getByLabelText("Copy limit (lines per copy)") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/Show a watermark/) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/Detect bulk reading/) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save settings" })).toBeNull();
+    expect(await screen.findByText("App preview is on.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
+  });
+});
+

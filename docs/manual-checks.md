@@ -125,6 +125,17 @@ tests in `workspace-page.test.tsx`. Needs a real browser:
 - [ ] Select more lines than the copy limit and press Cmd/Ctrl+X → nothing is removed, the message shows; select all +
       Delete works, Cmd/Ctrl+Z brings it back.
 
+## Workspace polish — Step 3 (Anti-leak tab)
+Automated: `AntiLeakApiTest` (roles, keys, bulk-read fields, changed-only audit), `AlertsApiTest` (alerts to members,
+link to the tab), `WorkspaceFileReadLimiterImplTest` (per-project threshold/off), `ProjectOverviewApiTest` (tab ⇔
+endpoint), project-page and workspace-page tests.
+- [ ] Owner #3 on payflow → Anti-leak: set copy limit 3, watermark off, threshold 50 → Saved; #5's bell shows
+      "Anti-leak settings of … changed" and opens the tab; the audit log lists only what changed.
+- [ ] #5 (developer) sees the tab read-only; the five "always on" items with a lock; the two "coming later" disabled.
+- [ ] With #5's workspace open in another tab: switch back to it → copying 4 lines is refused (limit 3), the
+      watermark is gone; set limit 0 → "Copying is turned off".
+- [ ] App preview switch in the tab still works (and #5 gets an alert both ways).
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

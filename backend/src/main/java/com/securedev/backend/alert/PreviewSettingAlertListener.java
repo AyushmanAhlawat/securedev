@@ -8,15 +8,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Home dashboard: app preview switched off → the project's members are told (their open previews closed). */
+/**
+ * Home dashboard: app preview switched on or off → the project's members are told (switched off: their open previews
+ * were closed).
+ */
 @Component
-public class PreviewDisabledAlertListener {
+public class PreviewSettingAlertListener {
 
     private final AlertService alertService;
     private final SharedProjectRepository sharedProjectRepository;
     private final CompanyContext companyContext;
 
-    public PreviewDisabledAlertListener(AlertService alertService, SharedProjectRepository sharedProjectRepository,
+    public PreviewSettingAlertListener(AlertService alertService, SharedProjectRepository sharedProjectRepository,
                                         CompanyContext companyContext) {
         this.alertService = alertService;
         this.sharedProjectRepository = sharedProjectRepository;
@@ -25,14 +28,12 @@ public class PreviewDisabledAlertListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onPreviewSettingChanged(ProjectPreviewSettingChangedEvent event) {
-        if (event.previewEnabled()) {
-            return;
-        }
         Long companyId = companyContext.requireCompanyId();
         String project = sharedProjectRepository.findByCompanyIdAndSharedProjectId(companyId, event.sharedProjectId())
                 .map(SharedProject::getGithubRepoFullName).orElse("a project");
-        alertService.raise(companyId, AlertType.PREVIEW_DISABLED,
+        alertService.raise(companyId, event.previewEnabled() ? AlertType.PREVIEW_ENABLED : AlertType.PREVIEW_DISABLED,
                 alertService.projectMembersOf(companyId, event.sharedProjectId()), event.sharedProjectId(),
-                "App preview was turned off for " + project, null, AlertLinks.project(event.sharedProjectId()));
+                "App preview was turned " + (event.previewEnabled() ? "on" : "off") + " for " + project, null,
+                AlertLinks.projectSection(event.sharedProjectId(), AlertLinks.ANTI_LEAK_SECTION));
     }
 }

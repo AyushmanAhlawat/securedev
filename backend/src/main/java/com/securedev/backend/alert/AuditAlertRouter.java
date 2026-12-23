@@ -87,6 +87,10 @@ public class AuditAlertRouter {
             case BACKUP_EMAIL_CODE_USED -> toHolders(event, AlertType.SECURITY_BACKUP_CODE_USED,
                     nameOf(companyId, event.actorUserAccountId()) + " signed in with a backup email code", null,
                     AlertLinks.SECURITY, Permission.AUDIT_VIEW);
+            case ANTI_LEAK_SETTINGS_CHANGED -> raise(event, AlertType.ANTI_LEAK_SETTINGS_CHANGED,
+                    "Anti-leak settings of " + projectName(companyId, projectId) + " changed", event.auditTargetDescription(),
+                    AlertLinks.projectSection(projectId, AlertLinks.ANTI_LEAK_SECTION),
+                    without(alertService.projectMembersOf(companyId, projectId), event));
             case BULK_READ_SUSPECTED -> raise(event, AlertType.SECURITY_BULK_READ,
                     "Possible bulk reading in " + projectName(companyId, projectId),
                     "Many files were opened quickly. Check the project's audit log.", AlertLinks.project(projectId),
