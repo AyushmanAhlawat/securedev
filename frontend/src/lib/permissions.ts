@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   auditView: "audit.view",
   projectMembersManage: "project.members.manage",
   projectSettingsManage: "project.settings.manage",
+  projectCodeWrite: "project.code.write",
   projectServicesConfirm: "project.services.confirm",
   projectPreviewManage: "project.preview.manage",
 } as const;

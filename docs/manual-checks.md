@@ -61,6 +61,57 @@ Needs the workspace UI or Postman until the IDE screen exists.
 - [ ] Symlink attempt from the member terminal (canary in `backend/target/`, removed afterwards): a link to it inside
       `src` → read, save, rename and delete through it are refused or stay inside the workspace; the canary is unchanged.
 
+## Workspace UI — W1 layout, explorer, editor (feature/workspace-ui)
+Automated: `workspace-page.test.tsx` (opening states, explorer, tabs, save + conflict, read-only, file actions,
+quick open, copy report), `copy-guard.test.ts`. Monaco itself (real editor, workers, copy interception) only runs in a
+browser:
+- [ ] Open payflow from Home as #5 (folder `src`): only `src` and the build files; `node_modules`/`.git` never shown.
+- [ ] Syntax highlighting for .java/.ts/.json/.md; no network requests to any CDN (DevTools → Network, filter "monaco").
+- [ ] Copy 5 lines works; 6 lines is refused with the message (project limit 5); right-click menu is absent; a
+      selection can't be dragged out.
+- [ ] Watermark shows name · company · time over the editor (and disappears if the owner turns it off).
+- [ ] Ctrl/Cmd+S saves (no browser "save page"); edit the same file in the terminal first → conflict dialog with both
+      versions; "Keep my version" / "Use the file as it is now".
+- [ ] Ctrl/Cmd+P quick open; new file/folder, rename, delete (folder asks for "everything in it").
+- [ ] A viewer (VIEWER role) sees no write buttons and can't type in the editor.
+- [ ] Leaving the page with unsaved changes asks first.
+
+## Workspace UI — W2 terminal, services, setup
+Automated: `terminal-connection.test.ts` (URL, binary input, resize frame, close reason), `terminal-view.test.tsx`
+(xterm stand-in: output, close reason, reconnect with a new ticket, refused ticket), panel tests in
+`workspace-page.test.tsx`. Real xterm and the WebSocket (through Vite's `ws: true` proxy) need a browser:
+- [ ] Terminal 1 opens by itself for #5; `ls`, `vim`, colours, resize the window → the shell reflows.
+- [ ] Open Terminal 2 and 3; a 4th is not offered; closing a tab ends its shell; switching tabs keeps shells alive.
+- [ ] Copy more lines than the project limit from the terminal → refused with the message; watermark over the terminal.
+- [ ] As the owner, remove #5 from payflow while their terminal is open → it closes with the server's reason;
+      Reconnect then fails with the server's answer.
+- [ ] Leave the terminal idle past the idle timeout → "The terminal closed: Idle timeout." → Reconnect works.
+- [ ] Services tab: payflow's mongo/redis running; a failing service shows its reason.
+- [ ] Setup tab: last run's state and log; "Run setup again" runs, the log follows until it ends; a second click
+      within a minute shows the server's wait message.
+
+## Workspace UI — W3 changes and git
+Automated: `unified-diff.test.ts` (rebuilding the committed version from the diff), W3 tests in
+`workspace-page.test.tsx`. Real git and GitHub need the live check (DM test repo, ask before pushing):
+- [ ] Edit, save → Changes (1); compare shows last commit vs now in Monaco; copy over the limit refused there too.
+- [ ] A new file and a deleted file compare correctly; a binary file shows as text.
+- [ ] Changes list is read on opening the tab, after save/discard/commit and on window focus — not every few seconds
+      (DevTools → Network).
+- [ ] Discard one file (confirm) → the editor shows the committed version again.
+- [ ] New branch `fix/…`, commit with a message, Push, Open pull request → the link opens the PR on GitHub.
+- [ ] Commit on `main` → `main` moves on → "main was updated → Update now" → merged; with an uncommitted change →
+      "Commit your changes first"; same line changed on both sides → conflict dialog lists the file, nothing changed.
+
+## Workspace UI — W4 preview and packages
+Automated: W4 tests in `workspace-page.test.tsx` (new tab gets the one-time address directly, never shown; blocked
+tab; states and hint; close; port check; preview off; packages for audit.view; project page → workspace).
+- [ ] Owner turns App preview on for payflow; #5 runs `npm run dev -- --host 0.0.0.0` → Preview tab lists the port →
+      Open → the app loads in a new tab (address bar shows the preview origin, no ticket left in it).
+- [ ] Start a server on 127.0.0.1 only → LOCALHOST_ONLY with the hint; close a preview → its tab stops working.
+- [ ] Owner turns preview off → the tab says it is off; open previews close.
+- [ ] Owner (audit.view): Packages tab shows this workspace's npm downloads after an `npm install`.
+- [ ] Home Resume card and the project page's "Open workspace" both land on the workspace.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).
