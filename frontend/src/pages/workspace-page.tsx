@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import type { ProjectOverview } from "@/api/project-page";
 import { workspaceApi, type FileEntry, type WorkspaceState } from "@/api/workspace";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
+import { BottomPanel } from "@/components/workspace/bottom-panel";
 import { EditorTabs } from "@/components/workspace/editor-tabs";
 import { FileTree } from "@/components/workspace/file-tree";
 import { QuickOpenDialog } from "@/components/workspace/quick-open-dialog";
@@ -203,6 +204,8 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
             <EditorArea active={active} openPaths={tabs.files.map((file) => file.path)} readOnly={!canWrite}
                         copyLineLimit={copyLineLimit} onChange={tabs.edit} onCopyBlocked={onCopyBlocked} />
           </div>
+          <BottomPanel workspaceId={workspaceId} canWrite={canWrite} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked}
+                       watermark={policy.state.kind === "ready" && policy.state.data.watermarkEnabled ? watermarkText : null} />
           <footer className="flex min-h-8 flex-wrap items-center gap-3 border-t border-line bg-panel px-3 py-1 text-xs text-muted" role="status">
             {active && <span className="font-mono">{active.path}</span>}
             {active?.saving && <span>{copy.editor.saving}</span>}

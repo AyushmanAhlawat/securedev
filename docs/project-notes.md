@@ -116,7 +116,11 @@ No history, logs or test output here. Keep under ~150 lines.
 - **Workspace UI** on `feature/workspace-ui` (W1–W4): W1 built — `/workspace/:projectId` (overview → open/poll
   workspace), lazy explorer, tabs, Monaco 0.58 bundled locally (workers via `?worker`, own chunk, no CDN), save with
   the opened version (409 → both versions, keep mine / take theirs), new/rename/delete, Ctrl/Cmd+S/P, read-only
-  mode, copy limit + watermark + no drag-out (content in memory only). W1 approved.
+  mode, copy limit + watermark + no drag-out (content in memory only). W1 approved (`91ccda0`).
+  W2 built: bottom panel with up to 3 xterm.js terminals (6.0, bundled locally; ticket → same-origin WebSocket,
+  binary keystrokes, resize frame, server close reason shown, reconnect = new ticket; copy limit + watermark on the
+  terminal), services status (refresh on request), setup log (followed while RUNNING) and "Run setup again";
+  terminals and setup runs only with `project.code.write`. Vite dev proxy forwards the WebSocket (`ws: true`).
 - **dompurify override:** `frontend/package.json` `overrides` pins dompurify ^3.5.1 because Monaco 0.58 pins a
   vulnerable 3.4.17; drop the override once a Monaco release depends on a fixed dompurify (check `npm ls dompurify`).
 - **T** Pre-push test gate — pending.

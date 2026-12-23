@@ -14,6 +14,10 @@ vi.mock("@/components/workspace/code-editor", () => ({
     </div>
   ),
 }));
+// xterm needs a real browser: a stand-in shows which workspace each terminal tab is for.
+vi.mock("@/components/workspace/terminal-view", () => ({
+  default: (props: { workspaceId: string; visible: boolean }) => <div data-testid="terminal-stub">shell in {props.workspaceId}{props.visible ? " (shown)" : ""}</div>,
+}));
 vi.mock("@/components/workspace/code-diff", () => ({
   default: (props: { original: string; modified: string }) => <div data-testid="diff">{props.original} | {props.modified}</div>,
 }));
@@ -42,6 +46,8 @@ function openWorkspace({ me = meFor("DONE"), permissions = ["project.code.write"
     [`GET ${WS}/files`]: { status: 200, body: ROOT },
     [`GET ${WS}/files?path=src`]: { status: 200, body: SRC },
     [`GET ${content("src/App.java")}`]: { status: 200, body: APP },
+    [`GET ${WS}/services-status`]: { status: 200, body: { workspaceId: "ws-1", services: [] } },
+    [`GET ${WS}/setup-log`]: { status: 200, body: { workspaceId: "ws-1", state: "NONE" } },
     ...(extra as Record<string, { status: number; body?: unknown }>),
   });
   openPage("/workspace/7");
@@ -103,7 +109,9 @@ describe("editing", () => {
     expect(bodyOf("PUT", content("src/App.java"))).toEqual({ content: "class App { int x; }\n", expectedVersion: "v1" });
     await waitFor(() => expect(screen.queryByLabelText("unsaved")).toBeNull());
     expect(stored.mock.calls.some(([, value]) => String(value).includes("class App"))).toBe(false);
-    expect(screen.getByTestId("watermark").textContent).toContain("Dana Owner · Demo Company · ");
+    const watermarks = screen.getAllByTestId("watermark");
+    expect(watermarks).toHaveLength(2); // over the editor and over the terminal
+    for (const watermark of watermarks) expect(watermark.textContent).toContain("Dana Owner · Demo Company · ");
   });
 
   it("a file changed elsewhere shows both versions; keeping mine saves over the version now there", async () => {
@@ -243,5 +251,84 @@ describe("files and folders", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "src" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     expect(await within(dialog).findByText("A file or folder with this name already exists")).toBeTruthy();
+  });
+});
+
+describe("the panel: terminals, services, setup", () => {
+  it("a writer gets a terminal at once, up to three, each closable; the watermark covers them", async () => {
+    openWorkspace();
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    expect(within(panel).getByRole("tab", { name: "Terminal 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(await within(panel).findByText("shell in ws-1 (shown)")).toBeTruthy();
+    expect(within(panel).getAllByTestId("watermark").length).toBe(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
+    expect(within(panel).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminal 1", "Terminal 2", "Terminal 3", "Services", "Setup"]);
+    expect((within(panel).getByRole("button", { name: "New terminal" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await within(panel).findAllByTestId("terminal-stub")).toHaveLength(3);
+    fireEvent.click(within(panel).getByRole("button", { name: "Close terminal 2" }));
+    expect(within(panel).queryByRole("tab", { name: "Terminal 2" })).toBeNull();
+    expect(within(panel).getAllByTestId("terminal-stub")).toHaveLength(2);
+  });
+
+  it("a viewer gets no terminal and cannot run setup", async () => {
+    openWorkspace({ me: { ...meFor("DONE", { owner: false }), role: "VIEWER", permissions: [] }, permissions: [],
+      project: { readOnly: true, myRole: "MEMBER" } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    expect(within(panel).getByRole("tab", { name: "Services" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(panel).queryByRole("tab", { name: /Terminal/ })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "New terminal" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("tab", { name: "Setup" }));
+    expect(await within(panel).findByText("No setup has run in this workspace.")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Run setup again" })).toBeNull();
+  });
+
+  it("services show running or failed with the reason, and refresh on request", async () => {
+    let asked = 0;
+    const calls = openWorkspace({ extra: { [`GET ${WS}/services-status`]: () => ({ status: 200, body: { workspaceId: "ws-1", services: [
+      { alias: "db", image: "mongo:7", port: 27017, state: "RUNNING" },
+      { alias: "cache", image: "redis:7", port: 6379, state: "FAILED", reason: asked++ === 0 ? "image not approved" : "still failing" }] } }) } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Services" }));
+    expect(await within(panel).findByText("image not approved")).toBeTruthy();
+    expect(within(panel).getByText("running")).toBeTruthy();
+    expect(within(panel).getByText("failed")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh" }));
+    expect(await within(panel).findByText("still failing")).toBeTruthy();
+    expect(calls.filter((call) => call === `GET ${WS}/services-status`)).toHaveLength(2);
+  });
+
+  it("the setup log shows how it ended; run again starts it and the log is followed while it runs", async () => {
+    const previous = appConfig.workspace.setupPollIntervalMs;
+    (appConfig.workspace as { setupPollIntervalMs: number }).setupPollIntervalMs = 5;
+    let phase: "failed" | "running" | "done" = "failed";
+    let polls = 0;
+    const calls = openWorkspace({ extra: {
+      [`GET ${WS}/setup-log`]: () => {
+        if (phase === "running" && ++polls > 1) phase = "done";
+        return { status: 200, body: phase === "failed"
+          ? { state: "FAILED", attemptNumber: 1, definitionVersion: 2, durationSeconds: 9, failedCommandNumber: 2, commandCount: 3, log: "npm ERR! missing script" }
+          : phase === "running" ? { state: "RUNNING", attemptNumber: 2, log: "▶ setup command 1 of 3" }
+            : { state: "SUCCEEDED", attemptNumber: 2, log: "done" } };
+      },
+      [`POST ${WS}/setup-runs`]: () => { phase = "running"; return { status: 202, body: { state: "RUNNING" } }; },
+    } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Setup" }));
+    expect(await within(panel).findByText("command 2 of 3 failed")).toBeTruthy();
+    expect(within(panel).getByText("npm ERR! missing script")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Run setup again" }));
+    await waitFor(() => expect(calls).toContain(`POST ${WS}/setup-runs`));
+    expect(await within(panel).findByText("succeeded")).toBeTruthy();
+    expect(within(panel).getByText("Attempt 2")).toBeTruthy();
+    (appConfig.workspace as { setupPollIntervalMs: number }).setupPollIntervalMs = previous;
+  });
+
+  it("asking too often shows the server's answer", async () => {
+    openWorkspace({ extra: { [`POST ${WS}/setup-runs`]: { status: 429, body: { status: 429, message: "Setup was started a moment ago; try again in a minute" } } } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Setup" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "Run setup again" }));
+    expect(await within(panel).findByText("Setup was started a moment ago; try again in a minute")).toBeTruthy();
   });
 });

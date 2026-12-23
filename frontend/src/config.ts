@@ -45,5 +45,13 @@ export const appConfig = {
   /** The bell asks for the unread count this often while the tab is visible (SSE/WebSocket later: J). */
   alertPollIntervalMs: 60_000,
   /** Workspace page: how often a workspace being prepared is asked about; the editor's file size limit (server's too). */
-  workspace: { preparePollIntervalMs: 2000, maxFileBytes: 5 * 1024 * 1024 },
+  workspace: {
+    preparePollIntervalMs: 2000,
+    maxFileBytes: 5 * 1024 * 1024,
+    /** Terminal tabs per workspace (the server refuses more anyway) and its WebSocket path (ticket authenticated). */
+    maxTerminals: 3,
+    terminalSocketPath: "/api/v1/terminal/ws",
+    /** A running setup is asked about this often (it never runs git). */
+    setupPollIntervalMs: 3000,
+  },
 } as const;

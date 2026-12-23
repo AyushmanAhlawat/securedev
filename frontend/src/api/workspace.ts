@@ -14,6 +14,19 @@ export type FileEntry = { name: string; type: "FILE" | "DIRECTORY"; path: string
 /** File content lives in memory only (never in browser storage). */
 export type FileContent = { path: string; content: string; sizeBytes: number; lastModified: string; version: string };
 
+/** The workspace's setup: its state, and its output ("setup command N of M" headers, never the command text). */
+export type SetupLog = {
+  state: "NONE" | "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMED_OUT" | string;
+  definitionVersion?: number;
+  commandCount?: number;
+  failedCommandNumber?: number;
+  exitCode?: number;
+  durationSeconds?: number;
+  log?: string;
+  logTruncated?: boolean;
+  attemptNumber?: number;
+};
+
 export type AntiLeakPolicy = { copyLineLimit: number; watermarkEnabled: boolean; watermarkText: string };
 
 const base = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -30,6 +43,11 @@ export const workspaceApi = {
     api.get<AntiLeakPolicy>(`${base(workspaceId)}/anti-leak-policy`, signal),
   reportSecurityEvent: (workspaceId: string, type: "COPY_BLOCKED", count = 1) =>
     api.post<void>(`${base(workspaceId)}/security-events`, { type, count }),
+  /** A one-time ticket (30 s) for the terminal WebSocket; never logged or shown. */
+  terminalTicket: (workspaceId: string) => api.post<{ ticket: string; expiresInSeconds: number }>(`${base(workspaceId)}/terminal-sessions`),
+  setupLog: (workspaceId: string, signal?: AbortSignal) => api.get<SetupLog>(`${base(workspaceId)}/setup-log`, signal),
+  /** 409 when nothing to run or already running; 429 with Retry-After when asked too often. */
+  runSetupAgain: (workspaceId: string) => api.post<SetupLog>(`${base(workspaceId)}/setup-runs`),
   list: (workspaceId: string, path: string, signal?: AbortSignal) =>
     api.get<FileEntry[]>(`${base(workspaceId)}/files${path ? pathQuery(path) : ""}`, signal),
   read: (workspaceId: string, path: string, signal?: AbortSignal) =>

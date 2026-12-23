@@ -10,5 +10,10 @@ export default defineConfig(({ mode }) => ({
   // Dev only: the browser talks to one origin (5173) and Vite forwards /api to the backend, so the session cookie
   // needs no CORS. The app never names the backend's address itself.
   // VITE_DEV_API_TARGET (frontend/.env.example) changes where /api goes; read here only, never in app code.
-  server: { proxy: { "/api": loadEnv(mode, import.meta.dirname, "VITE_").VITE_DEV_API_TARGET || "http://localhost:8080" } },
+  // ws: the terminal's WebSocket (/api/v1/terminal/ws) goes the same way; the browser's Origin is passed on unchanged.
+  server: {
+    proxy: {
+      "/api": { target: loadEnv(mode, import.meta.dirname, "VITE_").VITE_DEV_API_TARGET || "http://localhost:8080", ws: true },
+    },
+  },
 }));

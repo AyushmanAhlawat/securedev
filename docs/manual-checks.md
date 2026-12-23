@@ -76,6 +76,20 @@ browser:
 - [ ] A viewer (VIEWER role) sees no write buttons and can't type in the editor.
 - [ ] Leaving the page with unsaved changes asks first.
 
+## Workspace UI — W2 terminal, services, setup
+Automated: `terminal-connection.test.ts` (URL, binary input, resize frame, close reason), `terminal-view.test.tsx`
+(xterm stand-in: output, close reason, reconnect with a new ticket, refused ticket), panel tests in
+`workspace-page.test.tsx`. Real xterm and the WebSocket (through Vite's `ws: true` proxy) need a browser:
+- [ ] Terminal 1 opens by itself for #5; `ls`, `vim`, colours, resize the window → the shell reflows.
+- [ ] Open Terminal 2 and 3; a 4th is not offered; closing a tab ends its shell; switching tabs keeps shells alive.
+- [ ] Copy more lines than the project limit from the terminal → refused with the message; watermark over the terminal.
+- [ ] As the owner, remove #5 from payflow while their terminal is open → it closes with the server's reason;
+      Reconnect then fails with the server's answer.
+- [ ] Leave the terminal idle past the idle timeout → "The terminal closed: Idle timeout." → Reconnect works.
+- [ ] Services tab: payflow's mongo/redis running; a failing service shows its reason.
+- [ ] Setup tab: last run's state and log; "Run setup again" runs, the log follows until it ends; a second click
+      within a minute shows the server's wait message.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).
