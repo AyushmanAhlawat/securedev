@@ -57,6 +57,11 @@ public class AuditAlertRouter {
                     "If this wasn't you, change your password and sign out your other sessions.", null);
             case PASSWORD_RESET -> toSelf(event, AlertType.PASSWORD_CHANGED, "Your password was changed",
                     "Every session was signed out. If this wasn't you, tell your company's owner.", null);
+            case PASSWORD_CHANGED -> toSelf(event, AlertType.PASSWORD_CHANGED, "Your password was changed",
+                    "Your other sessions were signed out. If this wasn't you, tell your company's owner.", null);
+            case GITHUB_IDENTITY_UNLINKED -> toSelf(event, AlertType.GITHUB_IDENTITY_UNLINKED,
+                    "Your GitHub account was unlinked", "If this wasn't you, change your password and sign out your other sessions.",
+                    AlertLinks.PROFILE);
             case MEMBER_ROLE_CHANGED -> toSubject(event, AlertType.ACCESS_CHANGED,
                     "Your role is now " + afterArrow(event.auditTargetDescription()),
                     "What you can do in SecureDev changed.", AlertLinks.HOME);
@@ -69,7 +74,7 @@ public class AuditAlertRouter {
                     "Your access to " + projectName(companyId, projectId) + " was removed", null, AlertLinks.HOME);
             case WORKSPACE_SETUP_FAILED -> toSubject(event, AlertType.SETUP_FAILED,
                     "Setup failed in your " + projectName(companyId, projectId) + " workspace",
-                    "Open the workspace to see the setup log.", AlertLinks.project(projectId));
+                    "Open the workspace to see the setup log.", AlertLinks.workspace(projectId));
             case INVITE_ACCEPTED -> toHolders(event, AlertType.INVITE_ACCEPTED,
                     nameOf(companyId, event.actorUserAccountId()) + " accepted their invite", null, AlertLinks.MEMBERS,
                     Permission.MEMBERS_MANAGE, Permission.MEMBERS_INVITE);

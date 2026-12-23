@@ -43,4 +43,11 @@ public final class HomeResponses {
     public record AdminSummaryResponse(long memberCount, long pendingInvites, boolean githubConnected,
                                        long projectCount) {
     }
+
+    /**
+     * Project page: the project as Home lists it, plus the project permissions the member holds there (the page shows
+     * a section only when the server would serve it).
+     */
+    public record ProjectOverviewResponse(HomeProjectResponse project, List<String> permissions) {
+    }
 }

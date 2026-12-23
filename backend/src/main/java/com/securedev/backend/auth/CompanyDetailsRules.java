@@ -64,7 +64,7 @@ public class CompanyDetailsRules {
         return slug.length() <= SLUG_MAX ? slug : slug.substring(0, SLUG_MAX).replaceAll("-+$", "");
     }
 
-    void requireValidDetails(String name, String businessType, String country, String timeZone, String teamSize) {
+    public void requireValidDetails(String name, String businessType, String country, String timeZone, String teamSize) {
         if (name == null || name.isBlank() || name.strip().length() > NAME_MAX) {
             throw badRequest("The company name must be 1 to 120 characters");
         }

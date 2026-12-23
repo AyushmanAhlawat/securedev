@@ -158,5 +158,23 @@ public enum AuditEventType {
     /** A custom role's name or permissions changed. Target: "<name>: N permission(s)". */
     ROLE_UPDATED,
     /** A custom role was deleted. Target: "<name>". */
-    ROLE_DELETED
+    ROLE_DELETED,
+    /** Settings: a member changed their own display name. No target. */
+    PROFILE_UPDATED,
+    /** Settings: a member changed their password (current password checked). Target: "N other session(s) ended". */
+    PASSWORD_CHANGED,
+    /** Settings: a password change was refused because the current password was wrong. No target. */
+    PASSWORD_CHANGE_REFUSED,
+    /** Settings: new recovery codes replaced the old ones (a current authenticator code checked). No target. */
+    RECOVERY_CODES_REGENERATED,
+    /** Settings: a member linked their GitHub identity (no token kept). Target: "GitHub user <login>". */
+    GITHUB_IDENTITY_LINKED,
+    /** Settings: linking a GitHub identity was refused. Target: the reason (denied, taken, github error). */
+    GITHUB_IDENTITY_LINK_REFUSED,
+    /** Settings: a member unlinked their GitHub identity (a current authenticator code checked). Target: "GitHub user <login>". */
+    GITHUB_IDENTITY_UNLINKED,
+    /** Settings: the company's details changed. Target: the names of the changed fields. */
+    COMPANY_SETTINGS_CHANGED,
+    /** Settings: GitHub access checked again. Target: "N repositories, N disabled, N enabled". */
+    GITHUB_ACCESS_CHECKED
 }

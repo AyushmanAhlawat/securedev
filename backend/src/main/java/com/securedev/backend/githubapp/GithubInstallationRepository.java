@@ -11,6 +11,8 @@ public interface GithubInstallationRepository extends TenantRepository<GithubIns
     List<GithubInstallation> findAllByCompanyIdAndInstallationStatus(Long companyId,
                                                                     GithubInstallationStatus installationStatus);
 
+    List<GithubInstallation> findAllByCompanyIdOrderByLinkedAtAsc(Long companyId);
+
     boolean existsByCompanyIdAndInstallationStatus(Long companyId, GithubInstallationStatus installationStatus);
 
     Optional<GithubInstallation> findByCompanyIdAndGithubInstallationId(Long companyId, Long githubInstallationId);

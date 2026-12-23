@@ -80,6 +80,7 @@ public class SecurityConfig {
                                 "/api/v1/members", "/api/v1/members/**",
                                 "/api/v1/roles", "/api/v1/roles/**",
                                 "/api/v1/home",
+                                "/api/v1/settings/**", "/api/v1/company",
                                 "/error"
                         ).permitAll()
                         .anyRequest().denyAll()

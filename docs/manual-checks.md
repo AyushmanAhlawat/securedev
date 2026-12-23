@@ -31,6 +31,23 @@ Automated: `HomeApiTest` (role matrix, other company, no paths), `AlertsApiTest`
 - [ ] /alerts: severity filter, Unread only, Load more (needs 30+ alerts), links open the right pages.
 - [ ] Narrow window (phone width): Home columns stack, bell dropdown fits.
 
+## Settings and project page (feature/settings-projects) — after a backend restart
+Automated: `ProfileApiTest`, `CompanySettingsApiTest`, `GithubSettingsApiTest`, `ProjectOverviewApiTest` (role matrix:
+every section's endpoint agrees with what the page shows), and the four `settings-*`/`project-page` UI tests.
+- [ ] Profile: change name; change password in one browser → the other browser is signed out; bell shows
+      "Your password was changed".
+- [ ] Profile: new recovery codes with a real authenticator code; the same code a second time is refused.
+- [ ] Profile: Link GitHub account with real GitHub (secureDevUser1) → back on Profile "linked"; then the old
+      "Sign in with GitHub" for that account is refused (O3-B2). Then Unlink with a real authenticator code → the bell
+      shows "Your GitHub account was unlinked".
+- [ ] Company (owner #3): change the time zone; the short name stays; a developer gets "can't change".
+- [ ] GitHub (owner #3): installation shown; "Add or remove repositories on GitHub" opens GitHub; remove a repository
+      there, Check again → its project is disabled and an alert links to Settings → GitHub; add it back → enabled.
+- [ ] GitHub: Reconnect with the GitHub window (popup); with popups blocked the fallback goes through the onboarding
+      result page.
+- [ ] Project page /projects/3 as #3, #4, #5: tabs per role; post a RELEASE announcement; toggle App preview.
+- [ ] Phone width: settings tabs, tables and the project tabs scroll, nothing overflows.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

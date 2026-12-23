@@ -107,7 +107,7 @@ class AlertsApiTest {
         mockMvc.perform(get("/api/v1/me/alerts").session(sessionOf(viewer)))
                 .andExpect(jsonPath("$.items[0].type").value("ACCESS_CHANGED"))
                 .andExpect(jsonPath("$.items[0].title").value("You now have access to acme-" + suffix + "/payflow"))
-                .andExpect(jsonPath("$.items[0].link").value("/workspace/" + payflow.getSharedProjectId()))
+                .andExpect(jsonPath("$.items[0].link").value("/projects/" + payflow.getSharedProjectId()))
                 .andExpect(jsonPath("$.items[0].severity").value("INFO"));
     }
 

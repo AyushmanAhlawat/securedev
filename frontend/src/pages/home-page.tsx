@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { alertsApi, type Alert } from "@/api/alerts";
-import { homeApi, type Home, type HomeProject } from "@/api/home";
-import type { Project } from "@/api/projects";
+import { homeApi, toProject, type Home, type HomeProject } from "@/api/home";
 import { ActivityItem } from "@/components/home/activity-item";
 import { AlertItem } from "@/components/home/alert-item";
 import { AnnouncementItem } from "@/components/home/announcement-item";
@@ -23,12 +22,6 @@ import { HOME_COPY as copy } from "@/data/home-copy";
 import { can, PERMISSIONS } from "@/lib/permissions";
 import { useSignedIn } from "@/lib/signed-in-context";
 import { useApiResource } from "@/lib/use-api-resource";
-
-/** What the access dialog needs from a Home project. */
-function asProject(project: HomeProject): Project {
-  return { sharedProjectId: project.projectId, githubRepoFullName: project.name, defaultBranchName: project.defaultBranch,
-    myProjectMemberRole: project.myRole ?? "MEMBER", mySharedFolderPath: project.folder, sharedProjectStatus: project.status };
-}
 
 /** The alerts tab: loaded when opened; mark read / all read. */
 function AlertsPanel({ onChanged }: { onChanged: () => void }) {
@@ -130,12 +123,14 @@ function HomeContent({ home, reload }: { home: Home; reload: () => void }) {
                            action={<Button asChild size="sm" variant="outline"><Link to={appConfig.routes.settingsMembers}>{copy.admin.manageMembers}</Link></Button>} />
               <SummaryCard title={copy.admin.githubTitle}
                            facts={[home.admin.githubConnected ? copy.admin.connected : copy.admin.notConnected,
-                             copy.admin.projectCount(home.admin.projectCount)]} />
+                             copy.admin.projectCount(home.admin.projectCount)]}
+                           action={can(me, PERMISSIONS.githubManage) && (
+                             <Button asChild size="sm" variant="outline"><Link to={appConfig.routes.settingsGithub}>{copy.admin.manageGithub}</Link></Button>)} />
             </>
           )}
         </aside>
       </div>
-      <ProjectAccessDialog project={managing ? asProject(managing) : null} onClose={() => { setManaging(null); reload(); }}
+      <ProjectAccessDialog project={managing ? toProject(managing) : null} onClose={() => { setManaging(null); reload(); }}
                            canInvite={can(me, PERMISSIONS.membersInvite)} />
     </div>
   );

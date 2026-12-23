@@ -95,8 +95,14 @@ No history, logs or test output here. Keep under ~150 lines.
   activity mine/team, admin summary; server-filtered), alerts (V8 `user_alerts`, 16 types made from audit events via
   `AuditAlertRouter` + direct hooks; `/api/v1/me/alerts`, 90-day cleanup), announcement categories
   (BREAKING/RELEASE/NOTICE), header bell (60 s poll while visible) and `/alerts`; Home-G2: updates follow the
-  projects Home shows (`projects.manage` → every company project) — checkpoint pending. Home-G1 (`/settings/github`
-  links) goes with `feature/settings-projects`.
+  projects Home shows (`projects.manage` → every company project) — merged (PR #2).
+- **Settings + project page** on `feature/settings-projects`: `/settings/profile` (name, password with other sessions
+  ended, sessions, GitHub identity link — identity only, unique per company, own signed state — and unlink (current
+  authenticator code, audited, alert to the member), recovery codes with a current code), `/settings/company` (company.settings.manage; slug read-only), `/settings/github` (github.manage:
+  installations, live repositories, Check again reconciles project access like the webhooks, Reconnect), project page
+  `/projects/:id` (`GET /api/v1/projects/{id}/overview` returns the project permissions; sections follow the server's
+  rules). O3-B2: legacy GitHub sign-in refuses accounts with a password. Project alerts open `/projects/:id`; setup
+  and service failures and default-branch updates open the workspace. Home-G1 done. — checkpoint pending.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.

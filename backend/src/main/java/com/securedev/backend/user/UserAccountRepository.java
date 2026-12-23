@@ -41,4 +41,6 @@ public interface UserAccountRepository extends TenantRepository<UserAccount, Lon
     /** Removed with the GitHub sign-in in Feature O2. */
     @AllCompanies("GitHub sign-in until O2: the GitHub account says which company's account signs in")
     List<UserAccount> findAllByGithubUserId(Long githubUserId);
+
+    Optional<UserAccount> findByCompanyIdAndGithubUserId(Long companyId, Long githubUserId);
 }

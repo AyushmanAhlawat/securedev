@@ -12,6 +12,7 @@ import com.securedev.backend.home.HomeResponses.ActivityResponse;
 import com.securedev.backend.home.HomeResponses.AdminSummaryResponse;
 import com.securedev.backend.home.HomeResponses.HomeProjectResponse;
 import com.securedev.backend.home.HomeResponses.HomeResponse;
+import com.securedev.backend.home.HomeResponses.ProjectOverviewResponse;
 import com.securedev.backend.home.HomeResponses.ResumeResponse;
 import com.securedev.backend.invite.InviteRepository;
 import com.securedev.backend.invite.InviteStatus;
@@ -35,12 +36,14 @@ import com.securedev.backend.workspace.WorkspaceSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -120,37 +123,15 @@ public class HomeServiceImpl implements HomeService {
         Map<Long, String> projectNames = visibleProjects.stream()
                 .collect(Collectors.toMap(SharedProject::getSharedProjectId, SharedProject::getGithubRepoFullName));
 
-        Map<Long, Workspace> myWorkspaces = new HashMap<>();
-        for (Workspace workspace : workspaceRepository.findAllOfUser(companyId, me.getUserAccountId())) {
-            if (workspace.getStatus() != WorkspaceStatus.DELETED && workspace.getStatus() != WorkspaceStatus.DELETING) {
-                myWorkspaces.put(workspace.getSharedProject().getSharedProjectId(), workspace);
-            }
-        }
+        Map<Long, Workspace> myWorkspaces = workspacesOf(me);
         Map<Long, Long> unreadByProject = userNotificationFeedService.getUnreadCountsByProject(me.getUserAccountId());
 
         List<HomeProjectResponse> projects = new ArrayList<>();
         int syncChecks = 0;
         for (SharedProject project : visibleProjects) {
-            Long projectId = project.getSharedProjectId();
-            ProjectAccessGrant grant = grants.get(projectId);
-            Workspace workspace = grant == null ? null : myWorkspaces.get(projectId);
-            String workspaceStatus = workspaceStatusOf(workspace);
-            Integer commitsBehind = null;
-            if (workspace != null && workspace.getStatus() == WorkspaceStatus.READY && project.isActive()
-                    && syncChecks++ < MAX_SYNC_CHECKS) {
-                commitsBehind = commitsBehind(me.getUserAccountId(), workspace.getWorkspaceId());
-            }
-            boolean canManageAccess = permissionService.hasProjectPermission(me.getUserAccountId(), projectId,
-                    Permission.PROJECT_MEMBERS_MANAGE);
-            projects.add(new HomeProjectResponse(projectId, project.getGithubRepoFullName(), project.getDefaultBranchName(),
-                    project.getSharedProjectStatus().name(), grant != null,
-                    grant == null ? null : grant.projectMemberRole().name(),
-                    grant == null ? null : grant.sharedFolderPath(),
-                    grant != null && !grant.canWriteCode(),
-                    workspace == null ? null : workspace.getWorkspaceId(), workspaceStatus, commitsBehind,
-                    unreadByProject.getOrDefault(projectId, 0L),
-                    canManageAccess ? (long) projectMemberRepository.findAllMembersOfProject(companyId, projectId).size() : null,
-                    canManageAccess));
+            Workspace workspace = myWorkspaces.get(project.getSharedProjectId());
+            boolean checkSync = workspace != null && workspace.getStatus() == WorkspaceStatus.READY && syncChecks++ < MAX_SYNC_CHECKS;
+            projects.add(projectRowOf(me, project, grants.get(project.getSharedProjectId()), workspace, unreadByProject, checkSync));
         }
 
         boolean seesTeam = visibleProjects.stream().anyMatch(project ->
@@ -164,6 +145,54 @@ public class HomeServiceImpl implements HomeService {
                 myActivity(companyId, me.getUserAccountId(), projectNames),
                 seesTeam ? teamActivity(companyId, me.getUserAccountId(), visibleProjects, projectNames) : null,
                 permissions.contains(Permission.MEMBERS_MANAGE) ? adminSummary(companyId) : null);
+    }
+
+    @Override
+    public ProjectOverviewResponse getProjectOverview(Long projectId) {
+        UserAccount me = currentUserProvider.getCurrentUserAccount();
+        boolean managesAllProjects = permissionService.permissionsOf(me).contains(Permission.PROJECTS_MANAGE);
+        ProjectAccessGrant grant = projectAccessPolicy.listProjectAccessGrantsOfUser(me.getUserAccountId()).stream()
+                .filter(candidate -> candidate.sharedProjectId().equals(projectId)).findFirst().orElse(null);
+        SharedProject project = sharedProjectRepository.findByCompanyIdAndSharedProjectId(me.getCompanyId(), projectId)
+                .filter(found -> grant != null || managesAllProjects)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+        HomeProjectResponse row = projectRowOf(me, project, grant, workspacesOf(me).get(projectId),
+                userNotificationFeedService.getUnreadCountsByProject(me.getUserAccountId()), true);
+        List<String> projectPermissions = Arrays.stream(Permission.values())
+                .filter(permission -> permission.scope() == Permission.Scope.PROJECT)
+                .filter(permission -> permissionService.hasProjectPermission(me.getUserAccountId(), projectId, permission))
+                .map(Permission::key).sorted().toList();
+        return new ProjectOverviewResponse(row, projectPermissions);
+    }
+
+    /** One project as Home lists it; the workspace and commits behind only for members. */
+    private HomeProjectResponse projectRowOf(UserAccount me, SharedProject project, ProjectAccessGrant grant,
+                                             Workspace myWorkspace, Map<Long, Long> unreadByProject, boolean checkSync) {
+        Long projectId = project.getSharedProjectId();
+        Workspace workspace = grant == null ? null : myWorkspace;
+        Integer commitsBehind = workspace != null && workspace.getStatus() == WorkspaceStatus.READY && project.isActive()
+                && checkSync ? commitsBehind(me.getUserAccountId(), workspace.getWorkspaceId()) : null;
+        boolean canManageAccess = permissionService.hasProjectPermission(me.getUserAccountId(), projectId,
+                Permission.PROJECT_MEMBERS_MANAGE);
+        return new HomeProjectResponse(projectId, project.getGithubRepoFullName(), project.getDefaultBranchName(),
+                project.getSharedProjectStatus().name(), grant != null,
+                grant == null ? null : grant.projectMemberRole().name(),
+                grant == null ? null : grant.sharedFolderPath(),
+                grant != null && !grant.canWriteCode(),
+                workspace == null ? null : workspace.getWorkspaceId(), workspaceStatusOf(workspace), commitsBehind,
+                unreadByProject.getOrDefault(projectId, 0L),
+                canManageAccess ? (long) projectMemberRepository.findAllMembersOfProject(me.getCompanyId(), projectId).size() : null,
+                canManageAccess);
+    }
+
+    private Map<Long, Workspace> workspacesOf(UserAccount me) {
+        Map<Long, Workspace> myWorkspaces = new HashMap<>();
+        for (Workspace workspace : workspaceRepository.findAllOfUser(me.getCompanyId(), me.getUserAccountId())) {
+            if (workspace.getStatus() != WorkspaceStatus.DELETED && workspace.getStatus() != WorkspaceStatus.DELETING) {
+                myWorkspaces.put(workspace.getSharedProject().getSharedProjectId(), workspace);
+            }
+        }
+        return myWorkspaces;
     }
 
     private String workspaceStatusOf(Workspace workspace) {

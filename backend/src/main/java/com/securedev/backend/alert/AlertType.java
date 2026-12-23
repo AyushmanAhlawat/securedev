@@ -2,7 +2,7 @@ package com.securedev.backend.alert;
 
 /**
  * Home dashboard: what an alert is about, its severity, and who receives it (see AuditAlertRouter and the hooks).
- * About yourself: ACCESS_CHANGED .. PASSWORD_CHANGED. members.manage / members.invite: INVITE_ACCEPTED, MEMBER_REMOVED.
+ * About yourself: ACCESS_CHANGED .. GITHUB_IDENTITY_UNLINKED. members.manage / members.invite: INVITE_ACCEPTED, MEMBER_REMOVED.
  * audit.view: SECURITY_*. github.manage / projects.manage: GITHUB_ACCESS_REMOVED .. PROJECT_ENABLED.
  */
 public enum AlertType {
@@ -13,6 +13,7 @@ public enum AlertType {
     PREVIEW_DISABLED(AlertSeverity.INFO),
     SESSION_NEW(AlertSeverity.INFO),
     PASSWORD_CHANGED(AlertSeverity.WARNING),
+    GITHUB_IDENTITY_UNLINKED(AlertSeverity.WARNING),
     INVITE_ACCEPTED(AlertSeverity.INFO),
     MEMBER_REMOVED(AlertSeverity.INFO),
     SECURITY_ACCOUNT_LOCKED(AlertSeverity.CRITICAL),

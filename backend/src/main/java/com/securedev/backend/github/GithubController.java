@@ -19,6 +19,7 @@ import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountService;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
+import com.securedev.backend.profile.GithubIdentityLinkService;
 
 @RestController
 @RequestMapping("/api/v1/github")
@@ -29,14 +30,16 @@ public class GithubController {
     private final UserSessionService userSessionService;
     private final AuditService auditService;
     private final GithubConnectService githubConnectService;
+    private final GithubIdentityLinkService githubIdentityLinkService;
 
     public GithubController(
             GithubOAuthService githubOAuthService,
             UserAccountService userAccountService,
             UserSessionService userSessionService,
-            AuditService auditService
-    ,
-                            GithubConnectService githubConnectService) {
+            AuditService auditService,
+            GithubConnectService githubConnectService,
+            GithubIdentityLinkService githubIdentityLinkService) {
+        this.githubIdentityLinkService = githubIdentityLinkService;
         this.githubConnectService = githubConnectService;
         this.githubOAuthService = githubOAuthService;
         this.userAccountService = userAccountService;
@@ -67,6 +70,11 @@ public class GithubController {
     ) {
         // Feature O4: GitHub's authorize page for "Connect GitHub" comes back with our signed state. Authorized →
         // the GitHub window goes on to GitHub's install page; refused → a page that only learns a result code.
+        // Settings → Profile: linking the member's own GitHub identity has its own signed state.
+        if (state != null && githubIdentityLinkService.isLinkState(state)) {
+            return ResponseEntity.status(302).header("Location",
+                    githubIdentityLinkService.complete(state, code, githubError, httpServletRequest)).build();
+        }
         if (state != null) {
             Optional<GithubConnectService.ConnectResult> refusal = githubConnectService.completeAuthorization(
                     state, code, githubError, httpServletRequest);

@@ -66,6 +66,7 @@ export const HOME_COPY = {
     connected: "Connected",
     notConnected: "Not connected",
     projectCount: (count: number) => (count === 1 ? "1 project" : `${count} projects`),
+    manageGithub: "GitHub settings",
   },
 };
 

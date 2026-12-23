@@ -27,6 +27,10 @@ import { InviteAcceptPage } from "@/pages/invite-accept-page";
 import { SettingsMembersPage } from "@/pages/settings-members-page";
 import { SettingsRolesPage } from "@/pages/settings-roles-page";
 import { AlertsPage } from "@/pages/alerts-page";
+import { ProjectPage } from "@/pages/project-page";
+import { SettingsCompanyPage } from "@/pages/settings-company-page";
+import { SettingsGithubPage } from "@/pages/settings-github-page";
+import { SettingsProfilePage } from "@/pages/settings-profile-page";
 import { INVITE_ACCEPT_COPY } from "@/data/team-copy";
 import { SIGN_UP_AUTHENTICATOR_STEP } from "@/data/auth-copy";
 import { OnboardingRepositoriesPage } from "@/pages/onboarding-repositories-page";
@@ -78,6 +82,10 @@ export const routes: RouteObject[] = [
           { path: appConfig.routes.home, element: <HomePage /> },
           { path: appConfig.routes.settingsMembers, element: <SettingsMembersPage /> },
           { path: appConfig.routes.alerts, element: <AlertsPage /> },
+          { path: appConfig.routes.settingsProfile, element: <SettingsProfilePage /> },
+          { path: appConfig.routes.settingsCompany, element: <SettingsCompanyPage /> },
+          { path: appConfig.routes.settingsGithub, element: <SettingsGithubPage /> },
+          { path: `${appConfig.routes.project}/:projectId`, element: <ProjectPage /> },
           { path: appConfig.routes.settingsRoles, element: <SettingsRolesPage /> },
           { path: `${appConfig.routes.workspace}/:projectId`, element: <WorkspacePage /> },
         ],
