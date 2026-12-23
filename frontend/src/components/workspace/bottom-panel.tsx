@@ -17,11 +17,17 @@ const TerminalView = lazy(() => import("@/components/workspace/terminal-view"));
  * Below the editor: terminals (writers only, up to the limit, each stays connected when hidden), services, setup,
  * app previews (writers) and the workspace's package downloads (audit.view).
  */
-export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, copyLineLimit, onCopyBlocked, watermark }: {
+export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, copyLineLimit, onCopyBlocked, watermark,
+                              tab, onTabChange, hidden, onHiddenChange }: {
   workspaceId: string;
   projectId: number;
   canWrite: boolean;
   canSeePackages: boolean;
+  /** "terminal", "services", "setup", "preview" or "packages" (the page keeps it, to restore it after a reload). */
+  tab: string;
+  onTabChange: (tab: string) => void;
+  hidden: boolean;
+  onHiddenChange: (hidden: boolean) => void;
   copyLineLimit: number;
   onCopyBlocked: () => void;
   /** null when the project's watermark is off. */
@@ -29,8 +35,21 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
 }) {
   const [terminals, setTerminals] = useState<number[]>(canWrite ? [1] : []);
   const [nextTerminal, setNextTerminal] = useState(2);
-  const [active, setActive] = useState(canWrite ? "terminal-1" : "services");
-  const [hidden, setHidden] = useState(false);
+  const [shownTerminal, setShownTerminal] = useState(1);
+  const shown = terminals.includes(shownTerminal) ? shownTerminal : terminals[0];
+  const allowed = (id: string) => (id === "terminal" || id === "preview" ? canWrite : id === "packages" ? canSeePackages : true);
+  const logical = allowed(tab) && !(tab === "terminal" && shown === undefined) ? tab : "services";
+  const active = logical === "terminal" ? `terminal-${shown}` : logical;
+  const setActive = (id: string) => {
+    if (id.startsWith("terminal-")) {
+      setShownTerminal(Number(id.slice("terminal-".length)));
+      onTabChange("terminal");
+    } else {
+      onTabChange(id);
+    }
+  };
+  const setHidden = (next: boolean | ((current: boolean) => boolean)) =>
+    onHiddenChange(typeof next === "function" ? next(hidden) : next);
   const atLimit = terminals.length >= appConfig.workspace.maxTerminals;
 
   function addTerminal() {
@@ -45,7 +64,7 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
     if (active === `terminal-${number}`) setActive(rest.length ? `terminal-${rest[rest.length - 1]}` : "services");
   }
 
-  const tab = (id: string, label: string, onClose?: () => void, closeLabel?: string) => (
+  const tabButton = (id: string, label: string, onClose?: () => void, closeLabel?: string) => (
     <div key={id} className={cn("flex shrink-0 items-center border-r border-line", active === id ? "bg-ground text-ink" : "text-muted")}>
       <button type="button" role="tab" aria-selected={active === id} className="px-3 py-1.5 text-xs"
               onClick={() => { setActive(id); setHidden(false); }}>{label}</button>
@@ -61,7 +80,7 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
     <section aria-label={copy.panel.label} className={cn("flex flex-col border-t border-line bg-panel", hidden ? "" : "h-72")}>
       <div className="flex items-center">
         <div role="tablist" aria-label={copy.panel.label} className="flex min-w-0 flex-1 overflow-x-auto">
-          {terminals.map((number) => tab(`terminal-${number}`, copy.panel.terminal(number), () => closeTerminal(number),
+          {terminals.map((number) => tabButton(`terminal-${number}`, copy.panel.terminal(number), () => closeTerminal(number),
             copy.panel.closeTerminal(number)))}
           {canWrite && (
             <Button size="sm" variant="ghost" className="size-7 shrink-0 p-0" aria-label={copy.panel.newTerminal}
@@ -70,10 +89,10 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
               <Plus className="size-3.5" aria-hidden="true" />
             </Button>
           )}
-          {tab("services", copy.panel.services)}
-          {tab("setup", copy.panel.setup)}
-          {canWrite && tab("preview", copy.panel.preview)}
-          {canSeePackages && tab("packages", copy.panel.packages)}
+          {tabButton("services", copy.panel.services)}
+          {tabButton("setup", copy.panel.setup)}
+          {canWrite && tabButton("preview", copy.panel.preview)}
+          {canSeePackages && tabButton("packages", copy.panel.packages)}
         </div>
         <Button size="sm" variant="ghost" className="size-7 p-0" aria-label={hidden ? copy.panel.show : copy.panel.hide}
                 onClick={() => setHidden((value) => !value)}>

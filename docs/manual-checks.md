@@ -112,6 +112,19 @@ tab; states and hint; close; port check; preview off; packages for audit.view; p
 - [ ] Owner (audit.view): Packages tab shows this workspace's npm downloads after an `npm install`.
 - [ ] Home Resume card and the project page's "Open workspace" both land on the workspace.
 
+## Workspace polish — Step 2 (W-B1, autosave, saved view, cut)
+Automated: `WorkspaceChangesAfterHelperSaveDockerTest` (real container + git), `EditorStateApiTest`,
+`workspace-editor-monaco.test.tsx` (the real Monaco: Cmd+S, blocked cut, select-all/undo), autosave and view-state
+tests in `workspace-page.test.tsx`. Needs a real browser:
+- [ ] W-B1 live: edit a file, wait for "Saved" in the status bar → Changes lists it as M; the audit log has FILE_SAVED.
+      (The API re-check could not run: `backend/.api-test-session` answered 401 — refresh it for the next live check.)
+- [ ] Autosave: type, stop → "Saving…" then "Saved"; turn it off in the status bar → nothing saves until Cmd/Ctrl+S;
+      the choice survives a reload; edit the file in the terminal meanwhile → conflict dialog.
+- [ ] Reload the page → the same tabs, active file, cursor/scroll, sidebar and bottom tab come back; a file deleted in
+      the terminal meanwhile is simply not reopened.
+- [ ] Select more lines than the copy limit and press Cmd/Ctrl+X → nothing is removed, the message shows; select all +
+      Delete works, Cmd/Ctrl+Z brings it back.
+
 ## O2 sign-in (still open)
 - [ ] Wrong authenticator code is refused; five wrong passwords lock the account for 15 minutes.
 - [ ] Sign in with a recovery code (works once).

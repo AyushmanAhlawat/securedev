@@ -52,6 +52,11 @@ export const WORKSPACE_COPY = {
     closeAnyway: "Close without saving",
     saved: "Saved",
     saving: "Saving…",
+    notSaved: "Not saved",
+    retry: "Retry",
+    autosaveOn: "Autosave: on",
+    autosaveOff: "Autosave: off",
+    autosaveLabel: (on: boolean) => (on ? "Turn autosave off" : "Turn autosave on"),
     readOnlyNote: "Your role can view this project but not change it.",
   },
   conflict: {

@@ -131,6 +131,19 @@ class SchemaMigrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM company_role_permissions", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM invites WHERE custom_role_id IS NULL", Integer.class));
 
+        // V9: one view state per member and workspace, gone with its workspace; one settings row per member.
+        jdbc.update("INSERT INTO workspace_view_states (company_id, workspace_id, user_account_id, view_state_json, updated_at) "
+                + "VALUES (?, 'ws-1', 2, '{}', CURRENT_TIMESTAMP)", companyId);
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO workspace_view_states (company_id, workspace_id, "
+                + "user_account_id, view_state_json, updated_at) VALUES (?, 'ws-1', 2, '{}', CURRENT_TIMESTAMP)", companyId));
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO workspace_view_states (company_id, workspace_id, "
+                + "user_account_id, view_state_json, updated_at) VALUES (?, 'ws-none', 2, '{}', CURRENT_TIMESTAMP)", companyId));
+        jdbc.update("INSERT INTO user_editor_settings (user_account_id, company_id, autosave_enabled, updated_at) "
+                + "VALUES (2, ?, FALSE, CURRENT_TIMESTAMP)", companyId);
+        jdbc.update("DELETE FROM workspace_containers WHERE workspace_id = 'ws-1'");
+        jdbc.update("DELETE FROM workspaces WHERE workspace_id = 'ws-1'");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM workspace_view_states", Integer.class));
+
         // V8: existing announcements are NOTICE; alerts need a known severity; categories are checked.
         assertEquals(List.of("NOTICE"), jdbc.queryForList(
                 "SELECT category FROM project_notifications WHERE notification_type = 'ANNOUNCEMENT'", String.class));

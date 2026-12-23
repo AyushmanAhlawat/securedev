@@ -53,5 +53,9 @@ export const appConfig = {
     terminalSocketPath: "/api/v1/terminal/ws",
     /** A running setup is asked about this often (it never runs git). */
     setupPollIntervalMs: 3000,
+    /** Autosave: this long after typing stops (one save at a time per file). */
+    autosaveDelayMs: 1500,
+    /** The view state (open tabs, positions, panels) is stored this long after it last changed. */
+    viewStateDelayMs: 2000,
   },
 } as const;

@@ -132,6 +132,14 @@ No history, logs or test output here. Keep under ~150 lines.
   workspace's downloads (the project log, filtered in the browser).
 - **dompurify override:** `frontend/package.json` `overrides` pins dompurify ^3.5.1 because Monaco 0.58 pins a
   vulnerable 3.4.17; drop the override once a Monaco release depends on a fixed dompurify (check `npm ls dompurify`).
+- **Workspace polish + O5** on `feature/workspace-polish-o5`. Step 2 built: W-B1 (Changes empty after "save": no
+  save ever reached the server — no FILE_SAVED since 21 Dec, work tree unchanged since checkout — while the server's
+  save → git status path and the editor's Cmd/Ctrl+S → PUT both work (real-Docker and real-Monaco tests); the UI gave
+  no save confirmation or failure state; fixed by autosave + a "Saving…/Saved/Not saved — Retry" indicator; live
+  re-check pending, session file expired). Autosave on by default (1.5 s after typing, one save in flight per file,
+  409 → conflict dialog, per-user switch stored server-side, V9 `user_editor_settings`); saved view state per member +
+  workspace (V9 `workspace_view_states`: tab paths, active tab, cursor/scroll, panels; scope-filtered on read, never
+  content); blocked cut never reaches the editor.
 - **T** Pre-push test gate — pending.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
