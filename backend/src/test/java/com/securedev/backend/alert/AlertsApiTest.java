@@ -111,6 +111,26 @@ class AlertsApiTest {
                 .andExpect(jsonPath("$.items[0].severity").value("INFO"));
     }
 
+    /** Feature T: a failed run alerts the person who ran it; skipped tests alert the project's settings managers. */
+    @Test
+    void testFailuresGoToTheRunnerAndBypassesToTheProjectsManagers() {
+        Long projectId = payflow.getSharedProjectId();
+        companyContext.runAs(companyId, () -> {
+            auditService.recordAuditEvent(AuditEventType.TEST_RUN_FAILED, developer.getUserAccountId(), projectId,
+                    "ws-1: abc1234, command 1 of 1 failed (exit 1), 3s", developer.getUserAccountId());
+            auditService.recordAuditEvent(AuditEventType.TEST_GATE_BYPASSED, admin.getUserAccountId(), projectId,
+                    "push b @ abc1234 (FAILED): prod is down");
+        });
+        assertEquals(List.of("TEST_FAILED"), typesOf(developer));
+        assertEquals(List.of("Tests failed in your acme-" + suffix + "/payflow workspace"), titlesOf(developer));
+        assertTrue(typesOf(owner).contains("TEST_GATE_BYPASSED"), "the owner manages payflow's settings");
+        assertTrue(typesOf(admin).stream().noneMatch("TEST_GATE_BYPASSED"::equals), "never whoever skipped them");
+        assertTrue(typesOf(viewer).isEmpty());
+        assertEquals(List.of("push b @ abc1234 (FAILED): prod is down /projects/" + projectId + "?section=tests"),
+                jdbcTemplate.queryForList("SELECT CONCAT(body, ' ', link_route) FROM user_alerts WHERE recipient_user_account_id = ? "
+                        + "AND alert_type = 'TEST_GATE_BYPASSED'", String.class, owner.getUserAccountId()));
+    }
+
     @Test
     void teamSecurityAndGithubAlertsReachOnlyTheRolesAllowedToSeeThem() throws Exception {
         companyContext.runAs(companyId, () -> {

@@ -186,6 +186,31 @@ class WorkspaceContainerSpecFactoryImplTest {
     }
 
     @Test
+    void aLockedInstallRunsInItsLockFolderInMisesLockedMode() throws IOException {
+        Path stagingDirectory = Files.createDirectories(toolchainStoreRoot.resolve(".staging-linux-arm64").resolve("run-2"));
+        WorkspaceContainerSpec spec = workspaceContainerSpecFactory.createInstallerContainerSpec(
+                new InstallerContainerRequest("securedev-base:1", List.of("install", "java"), stagingDirectory, true));
+        assertEquals("/store/.lock", spec.workingDirectory());
+        assertTrue(spec.environment().containsAll(List.of("MISE_LOCKED=1", "MISE_TRUSTED_CONFIG_PATHS=/store/.lock")));
+        assertFalse(workspaceContainerSpecFactory.createInstallerContainerSpec(new InstallerContainerRequest(
+                "securedev-base:1", List.of("install", "node@22.24.0"), stagingDirectory)).environment().contains("MISE_LOCKED=1"));
+        assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory
+                .createInstallerContainerSpec(new InstallerContainerRequest("securedev-base:1", List.of("install", "java"), null, true)));
+    }
+
+    @Test
+    void aConfirmedJdkSetsJavaHomeAndTheMavenWrapperUsesTheGateway() throws IOException {
+        Path toolchainStore = Files.createDirectories(toolchainStoreRoot.resolve("linux-arm64"));
+        List<String> environment = workspaceContainerSpecFactory.createWorkspaceContainerSpec(requestFor(
+                workspaceRoot.resolve(WORKSPACE_ID), toolchainStore, List.of("/opt/securedev/toolchains/java/21.0.13/bin",
+                        "/opt/securedev/toolchains/maven/3.9.16/bin"))).environment();
+        assertTrue(environment.contains("JAVA_HOME=/opt/securedev/toolchains/java/21.0.13"), environment.toString());
+        assertTrue(environment.contains("MVNW_REPOURL=http://packages/maven2"));
+        assertTrue(workspaceContainerSpecFactory.createWorkspaceContainerSpec(requestFor(workspaceRoot.resolve(WORKSPACE_ID),
+                toolchainStore, List.of())).environment().stream().noneMatch(entry -> entry.startsWith("JAVA_HOME=")));
+    }
+
+    @Test
     void installerHasNetworkButMountsOnlyItsStagingFolder() throws IOException {
         Path stagingDirectory = toolchainStoreRoot.resolve(".staging-linux-arm64").resolve("run-1");
         WorkspaceContainerSpec spec = workspaceContainerSpecFactory.createInstallerContainerSpec(

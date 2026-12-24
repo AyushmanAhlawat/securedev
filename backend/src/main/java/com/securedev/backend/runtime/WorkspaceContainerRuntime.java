@@ -119,6 +119,20 @@ public interface WorkspaceContainerRuntime {
                                                  List<String> command, java.time.Duration timeout, int maxOutputBytes);
 
     /**
+     * Feature T: the same, and each piece of kept output is also handed to {@code outputListener} as it arrives (raw
+     * bytes, possibly ending mid-character), so a caller can show a live log.
+     */
+    default ContainerCommandResult runCommandInContainer(String containerId, String containerUser, String workingDirectory,
+                                                         List<String> command, java.time.Duration timeout,
+                                                         int maxOutputBytes,
+                                                         java.util.function.Consumer<byte[]> outputListener) {
+        ContainerCommandResult result = runCommandInContainer(containerId, containerUser, workingDirectory, command,
+                timeout, maxOutputBytes);
+        outputListener.accept(result.output().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return result;
+    }
+
+    /**
      * Feature C2: runs the workspace image's file helper in a RUNNING managed container as the workspace user (argv
      * only, never a shell), with these bytes on stdin. The time limit is enforced inside the container.
      *

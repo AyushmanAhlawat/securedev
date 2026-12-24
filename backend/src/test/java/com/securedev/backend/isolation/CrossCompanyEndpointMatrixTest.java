@@ -59,8 +59,8 @@ class CrossCompanyEndpointMatrixTest {
     private static final String MISSING_NUMBER = "987654321";
 
     /** How an endpoint is checked. Templates use {P} project, {W} workspace, {M} project member, {N} announcement,
-     *  {U} user, {R} custom role, {I} invite, {S} session, {L} alert, {T} installation, {RO}/{RN} repository owner and
-     *  name — B's, or ids that do not exist; {aP}/{aU} are A's own project and user. */
+     *  {U} user, {R} custom role, {I} invite, {S} session, {L} alert, {T} installation, {X} test run, {RO}/{RN}
+     *  repository owner and name — B's, or ids that do not exist; {aP}/{aU}/{aW} are A's own project, user, workspace. */
     private sealed interface Probe permits Foreign, ForeignInBody, Own, Open {
     }
 
@@ -124,6 +124,14 @@ class CrossCompanyEndpointMatrixTest {
                     "PUT " + P + "/services {\"services\":[],\"setup\":[]}")),
             Map.entry("POST /api/v1/projects/{sharedProjectId}/services/import-compose", foreign("POST " + P + "/services/import-compose")),
             Map.entry("GET /api/v1/projects/{sharedProjectId}/toolchains", foreign("GET " + P + "/toolchains")),
+            Map.entry("GET /api/v1/projects/{sharedProjectId}/tests", foreign("GET " + P + "/tests")),
+            Map.entry("PUT /api/v1/projects/{sharedProjectId}/tests", foreign("PUT " + P + "/tests {\"commands\":[\"true\"]}")),
+            Map.entry("PUT /api/v1/projects/{sharedProjectId}/tests/gate-mode", foreign(
+                    "PUT " + P + "/tests/gate-mode {\"mode\":\"OFF\"}")),
+            Map.entry("POST /api/v1/workspaces/{workspaceId}/test-runs", foreign("POST " + W + "/test-runs")),
+            Map.entry("GET /api/v1/workspaces/{workspaceId}/test-runs", foreign("GET " + W + "/test-runs")),
+            Map.entry("GET /api/v1/workspaces/{workspaceId}/test-runs/{runId}", foreign(
+                    "GET " + W + "/test-runs/{X}", "GET /api/v1/workspaces/{aW}/test-runs/{X}")),
             Map.entry("PUT /api/v1/projects/{sharedProjectId}/toolchains", foreign(
                     "PUT " + P + "/toolchains {\"toolchains\":[],\"tauriImageEnabled\":false}")),
             // ---------- workspaces ----------
@@ -349,6 +357,8 @@ class CrossCompanyEndpointMatrixTest {
                 + jdbcTemplate.queryForList("SELECT CONCAT(audit_event_type, ' by ', COALESCE(actor_user_account_id, 0)) FROM "
                 + "audit_events WHERE company_id = ? ORDER BY audit_event_id", String.class, companyB.companyId())
                 + "; A's owner is " + companyA.owner().getUserAccountId());
+        assertEquals(List.of("WARN"), jdbcTemplate.queryForList("SELECT gate_mode FROM project_test_settings WHERE "
+                + "company_id = ?", String.class, companyB.companyId()), "B's gate mode");
         assertEquals(List.of("7 77 TRUE"), jdbcTemplate.queryForList("SELECT CONCAT(copy_line_limit, ' ', bulk_read_threshold, "
                 + "' ', CASE WHEN watermark_enabled THEN 'TRUE' ELSE 'FALSE' END) FROM project_anti_leak_settings WHERE "
                 + "company_id = ?", String.class, companyB.companyId()));
@@ -381,6 +391,8 @@ class CrossCompanyEndpointMatrixTest {
         return template
                 .replace("{aP}", companyA.project().getSharedProjectId().toString())
                 .replace("{aU}", companyA.developer().getUserAccountId().toString())
+                .replace("{aW}", companyA.workspaceId())
+                .replace("{X}", missing ? MISSING_NUMBER : target.testRunId().toString())
                 .replace("{RO}", missing ? "nobody" : target.project().getGithubRepoOwner())
                 .replace("{RN}", missing ? "nothing" : target.project().getGithubRepoName())
                 .replace("{P}", missing ? MISSING_NUMBER : target.project().getSharedProjectId().toString())

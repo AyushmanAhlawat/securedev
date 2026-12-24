@@ -1,6 +1,7 @@
 # securedev-package-gateway:1 — the ONLY thing a workspace container can reach (DNS name "packages").
 # nginx, non-root, downloads only: GET/HEAD, everything else 405; per-source rate limit (429);
-# /npm/ → the Verdaccio npm cache, /crates/ → its own crates.io cache. Holds no credentials.
+# /npm/ → the Verdaccio npm cache, /crates/ → its own crates.io cache, /maven2/ → its own Maven Central cache
+# (T-G1). Holds no credentials.
 #
 # Build (from the securedev/ folder):
 #   docker build -t securedev-package-gateway:1 --label securedev.image=package-gateway docker/package-gateway
@@ -21,6 +22,7 @@ RUN set -eu; \
 
 COPY --chmod=0444 nginx.conf /etc/nginx/nginx.conf
 COPY --chmod=0444 proxy-headers.conf /etc/nginx/securedev-proxy-headers.conf
+COPY --chmod=0444 maven-upstream.conf /etc/nginx/securedev-maven-upstream.conf
 COPY --chmod=0444 templates/gateway.conf.template /etc/nginx/templates/gateway.conf.template
 
 # Limits come from SecureDev (securedev.packages.*); these are only the image defaults.
@@ -30,7 +32,8 @@ ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     GATEWAY_REQUESTS_PER_SECOND=50 \
     GATEWAY_REQUEST_BURST=300 \
     GATEWAY_CONNECTIONS_PER_SOURCE=128 \
-    GATEWAY_CRATES_CACHE_MAX_SIZE=20g
+    GATEWAY_CRATES_CACHE_MAX_SIZE=20g \
+    GATEWAY_MAVEN_CACHE_MAX_SIZE=20g
 
 USER 101:101
 EXPOSE 80

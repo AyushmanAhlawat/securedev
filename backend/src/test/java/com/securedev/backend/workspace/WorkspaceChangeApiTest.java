@@ -262,6 +262,31 @@ class WorkspaceChangeApiTest {
 
     // ---------- tests ----------
 
+    /** BS-B2: a password account without a linked GitHub identity links it first; nothing is created as "null". */
+    @Test
+    void branchCommitPushAndPullRequestNeedALinkedGithubIdentity() throws Exception {
+        postJson("/api/v1/workspaces/{id}/branches", ownerWorkspaceId, "{\"name\":\"before-unlink\"}")
+                .andExpect(status().isCreated());
+        Files.writeString(ownerWorkspaceDirectoryPath.resolve("README.md"), "edited\n");
+        ownerUserAccount.unlinkGithubIdentity();
+        String linkFirst = "Link your GitHub account first (Settings → Profile) to create branches, commit, push or open "
+                + "pull requests";
+        postJson("/api/v1/workspaces/{id}/branches", ownerWorkspaceId, "{\"name\":\"after-unlink\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(linkFirst));
+        postJson("/api/v1/workspaces/{id}/commits", ownerWorkspaceId, "{\"message\":\"m\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(linkFirst));
+        postJson("/api/v1/workspaces/{id}/push", ownerWorkspaceId, "{}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(linkFirst));
+        postJson("/api/v1/workspaces/{id}/pull-requests", ownerWorkspaceId, "{\"title\":\"t\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(linkFirst));
+        // Reading and discarding still work.
+        mockMvc.perform(get("/api/v1/workspaces/{id}/changes", ownerWorkspaceId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].path").value("README.md"));
+        postJson("/api/v1/workspaces/{id}/changes/discard", ownerWorkspaceId, "{\"paths\":[\"README.md\"]}")
+                .andExpect(status().isOk());
+        assertFalse(remoteHasBranch(ownBranchName(ownerUserAccount, "before-unlink")));
+    }
+
     @Test
     void ownerBranchCommitPushAndPullRequestWithAuditTrail() throws Exception {
         String branchName = ownBranchName(ownerUserAccount, "f-test");

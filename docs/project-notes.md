@@ -147,7 +147,17 @@ No history, logs or test output here. Keep under ~150 lines.
   Step 4 (O5) built: isolation tests in `isolation/` (endpoint matrix generated from the controllers, separation of
   folders/Docker/webhooks/tickets, enumeration, A–K/I–I4/C2 flows under the company sign-in); O5-B1 and O5-B2 fixed
   (see feature-o-status.md).
-- **T** Pre-push test gate — pending.
+- **fix/browser-session**: BS-B2 — branch/commit/push/pull request/update-from-main need a linked GitHub identity
+  (password accounts have none: 409 "Link your GitHub account first", Changes panel and update banner show the hint
+  with a link to Profile); BS-B1 — the server's watermark text uses the account's name when there is no GitHub login.
+  Browser session checklist: `docs/browser-session.md` (paused; DM Infotech re-invites and legacy sign-in removal wait
+  for it).
+- **T** Pre-push test gate — built on `feature/t-test-gate` (with fix/browser-session's BS-B1/BS-B2): test definition
+  (services.yaml `test:` / build-file detection, confirmed with project.settings.manage, V11), gate OFF/WARN/REQUIRED,
+  runs in the workspace container (live log, limits), push/PR need a PASSED run on the exact clean commit,
+  `project.tests.bypass` with an audited reason. T-G1 built: Temurin 17/21 + Maven 3.9 from a pinned mise lock
+  (checksums per platform, locked install), Maven Central through the gateway (`/maven2/`), JAVA_HOME/MVNW_REPOURL;
+  T-G2 (Gradle) open. Details: `backend/api-tests/feature-t-status.md`.
 - **J** Hardening — pending (list below).
 - Then: frontend, then VPS deployment.
 
@@ -155,7 +165,7 @@ No history, logs or test output here. Keep under ~150 lines.
 - **No VPS deployment until C2-B1/B2/B3 and G3 are fixed and verified.**
 - **CSRF:** session-cookie POST/PUT/DELETE routes need a decision before the UI ships.
 - **Flyway:** in place since O1 (V1 baseline of the live schema, V2 catch-up, V3 companies, V4 accounts, V5 installations,
-  V6 roles/invites, V7 G-O4 rename, V8 alerts, V9 editor settings/view state, V10 bulk-read settings).
+  V6 roles/invites, V7 G-O4 rename, V8 alerts, V9 editor settings/view state, V10 bulk-read settings, V11 test gate).
 - **UI enforcement of H:** copy-line limit, watermark, event reporting are browser-side. `copyLineLimit` = the most
   lines copied at once, **0 = copying blocked** (H's policy definition; the workspace UI follows it).
 - **Project invites while a project is disabled:** decide whether that is wanted (I2).

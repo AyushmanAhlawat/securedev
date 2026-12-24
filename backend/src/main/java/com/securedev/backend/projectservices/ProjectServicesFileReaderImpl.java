@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 @Component
 public class ProjectServicesFileReaderImpl implements ProjectServicesFileReader {
 
-    static final Set<String> TOP_LEVEL_KEYS = Set.of("services", "env", "setup", "run");
+    /** "test" is Feature T's section: read by the test definition reader, ignored here. */
+    static final Set<String> TOP_LEVEL_KEYS = Set.of("services", "env", "setup", "run", "test");
     static final Set<String> SERVICE_KEYS = Set.of("name", "alias", "env", "init");
     static final Set<String> RUN_COMMAND_KEYS = Set.of("command", "port");
     /** Container settings people copy from compose files: refused with a clear message, never passed on. */

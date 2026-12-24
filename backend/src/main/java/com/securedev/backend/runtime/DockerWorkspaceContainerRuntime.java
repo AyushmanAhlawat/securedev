@@ -666,6 +666,14 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
     @Override
     public ContainerCommandResult runCommandInContainer(String containerId, String containerUser, String workingDirectory,
                                                         List<String> command, Duration timeout, int maxOutputBytes) {
+        return runCommandInContainer(containerId, containerUser, workingDirectory, command, timeout, maxOutputBytes,
+                keptOutput -> { });
+    }
+
+    @Override
+    public ContainerCommandResult runCommandInContainer(String containerId, String containerUser, String workingDirectory,
+                                                        List<String> command, Duration timeout, int maxOutputBytes,
+                                                        java.util.function.Consumer<byte[]> outputListener) {
         WorkspaceContainerSummary container = requireManagedContainer(containerId);
         if (!container.running()) {
             throw new WorkspaceContainerRuntimeException("Container is not running");
@@ -698,7 +706,9 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
                             truncated[0] = true;
                         }
                         if (room > 0) {
-                            output.write(payload, 0, Math.min(room, payload.length));
+                            int kept = Math.min(room, payload.length);
+                            output.write(payload, 0, kept);
+                            outputListener.accept(java.util.Arrays.copyOf(payload, kept));
                         }
                     }
                 }

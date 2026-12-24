@@ -30,7 +30,7 @@ describe("/projects/:id per role", () => {
   it("an owner gets every section", async () => {
     openProject(meFor("DONE"), { memberCount: 3, canManageAccess: true, workspaceStatus: "RUNNING", commitsBehind: 2 }, ALL_PROJECT);
     expect(await screen.findByRole("heading", { level: 1, name: "acme/payflow" })).toBeTruthy();
-    expect(tabNames()).toEqual(["Overview", "Members & folders", "Build files", "Toolchains", "Services", "Anti-leak",
+    expect(tabNames()).toEqual(["Overview", "Members & folders", "Build files", "Toolchains", "Services", "Tests", "Anti-leak",
       "Announcements", "Audit log"]);
     expect(screen.getByText("2 commits behind")).toBeTruthy();
     expect(screen.getByText("3 members")).toBeTruthy();
@@ -43,7 +43,7 @@ describe("/projects/:id per role", () => {
       "GET /api/v1/projects/7/announcements": { status: 200, body: [] },
     });
     expect(await screen.findByText("Member · Folder src")).toBeTruthy();
-    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "Anti-leak", "Announcements"]);
+    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "Tests", "Anti-leak", "Announcements"]);
     fireEvent.click(screen.getByRole("tab", { name: "Build files" }));
     expect(await screen.findByText("package.json")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save build files" })).toBeNull();
@@ -206,6 +206,57 @@ describe("the Anti-leak tab", () => {
     expect(screen.queryByRole("button", { name: "Save settings" })).toBeNull();
     expect(await screen.findByText("App preview is on.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
+  });
+});
+
+describe("the Tests section (Feature T)", () => {
+  const owner = { ...meFor("DONE"), permissions: [...OWNER_PERMISSIONS] };
+  const TESTS = {
+    confirmed: null,
+    proposed: { commands: ["npm test"], folder: null, timeoutMinutes: 10, version: null, source: "DETECTED", confirmedAt: null,
+      updatedAt: null, problems: null },
+    gateMode: "OFF", gateModeSetting: null, canManage: true, canBypass: true,
+  };
+
+  it("an owner confirms the proposal (or their own commands) and sets the gate", async () => {
+    openProject(owner, {}, ALL_PROJECT, {
+      "GET /api/v1/projects/7/tests": { status: 200, body: TESTS },
+      "PUT /api/v1/projects/7/tests": { status: 200, body: { ...TESTS, gateMode: "REQUIRED",
+        confirmed: { ...TESTS.proposed, version: 1, source: "MANUAL", commands: ["npm ci", "npm test"], folder: "web", timeoutMinutes: 15 } } },
+      "PUT /api/v1/projects/7/tests/gate-mode": { status: 200, body: { ...TESTS, gateModeSetting: "WARN", gateMode: "WARN" } },
+    }, "/projects/7?section=tests");
+    expect(await screen.findByText("No test commands are confirmed yet: pushes are not checked.")).toBeTruthy();
+    expect(screen.getByText("suggested by the build files")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use the proposal" }));
+    const commands = screen.getByLabelText("Commands (one per line, run in order)") as HTMLTextAreaElement;
+    expect(commands.value).toBe("npm test");
+    fireEvent.change(commands, { target: { value: "npm ci\nnpm test\n" } });
+    fireEvent.change(screen.getByLabelText("Folder (optional, inside the workspace)"), { target: { value: " web " } });
+    fireEvent.change(screen.getByLabelText("Time limit in minutes (1-60)"), { target: { value: "15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm test commands" }));
+    expect(await screen.findByText("Test commands confirmed.")).toBeTruthy();
+    expect(bodyOf("PUT", "/api/v1/projects/7/tests")).toEqual({ commands: ["npm ci", "npm test"], folder: "web", timeoutMinutes: 15 });
+
+    fireEvent.change(screen.getByLabelText("Before a push or pull request"), { target: { value: "WARN" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save gate" }));
+    expect(await screen.findByText("Test gate saved.")).toBeTruthy();
+    expect(bodyOf("PUT", "/api/v1/projects/7/tests/gate-mode")).toEqual({ mode: "WARN" });
+  });
+
+  it("a member sees the confirmed commands and the gate, read-only; a refused proposal shows its problems", async () => {
+    openProject(meFor("DONE", { owner: false }), { myRole: "MEMBER", folder: "src" }, ["project.code.write"], {
+      "GET /api/v1/projects/7/tests": { status: 200, body: { ...TESTS, canManage: false, canBypass: false, gateMode: "REQUIRED",
+        confirmed: { ...TESTS.proposed, version: 2, source: "MANUAL", commands: ["cargo test"] },
+        proposed: { ...TESTS.proposed, source: "REPOSITORY", commands: [], problems: ["test.image: unknown key"] } } },
+    }, "/projects/7?section=tests");
+    expect(await screen.findByText("Your role can see the tests but not change them.")).toBeTruthy();
+    expect(screen.getByText("cargo test")).toBeTruthy();
+    expect(screen.getByText("v2")).toBeTruthy();
+    expect(screen.getByText("test.image: unknown key")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirm test commands" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save gate" })).toBeNull();
+    expect((screen.getByLabelText("Before a push or pull request") as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.getByText("Now: Required: tests must pass on the commit")).toBeTruthy();
   });
 });
 

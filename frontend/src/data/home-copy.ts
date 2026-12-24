@@ -21,6 +21,7 @@ export const HOME_COPY = {
     notMember: "not a member",
     behind: (count: number) => (count === 1 ? "1 commit behind" : `${count} commits behind`),
     upToDate: "up to date",
+    tests: { RUNNING: "tests running", PASSED: "tests passed", FAILED: "tests failed", TIMED_OUT: "tests timed out" } as Record<string, string>,
     unread: (count: number) => `${count} new`,
     members: (count: number) => (count === 1 ? "1 member" : `${count} members`),
     manageAccess: "Manage access",
@@ -54,6 +55,7 @@ export const HOME_COPY = {
     types: {
       WORKSPACE_OPENED: "opened a workspace", COMMIT_CREATED: "committed", BRANCH_PUSHED: "pushed a branch",
       PULL_REQUEST_OPENED: "opened a pull request", WORKSPACE_SETUP_RERUN_REQUESTED: "ran setup again",
+      TEST_RUN_PASSED: "ran the tests (passed)", TEST_RUN_FAILED: "ran the tests (failed)",
     } as Record<string, string>,
     you: "You",
   },

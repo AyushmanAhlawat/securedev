@@ -28,11 +28,13 @@ public final class HomeResponses {
      * @param folder          null = whole project
      * @param workspaceStatus NONE, PREPARING, READY, RUNNING, STOPPED or FAILED
      * @param commitsBehind   null when unknown (no ready workspace, or git did not answer)
+     * @param lastTestStatus  Feature T: my workspace's newest test run (RUNNING, PASSED, FAILED, TIMED_OUT); null: none
      * @param memberCount     only for people who manage the project's access
      */
     public record HomeProjectResponse(Long projectId, String name, String defaultBranch, String status, boolean member,
                                       String myRole, String folder, boolean readOnly, String workspaceId,
-                                      String workspaceStatus, Integer commitsBehind, long unreadUpdates,
+                                      String workspaceStatus, Integer commitsBehind, String lastTestStatus,
+                                      long unreadUpdates,
                                       Long memberCount, boolean canManageAccess) {
     }
 

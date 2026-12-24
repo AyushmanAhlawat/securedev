@@ -17,6 +17,8 @@ export type HomeProject = {
   workspaceId: string | null;
   workspaceStatus: WorkspaceStatus;
   commitsBehind: number | null;
+  /** Feature T: my workspace's newest test run (RUNNING, PASSED, FAILED, TIMED_OUT); null: none. */
+  lastTestStatus: string | null;
   unreadUpdates: number;
   memberCount: number | null;
   canManageAccess: boolean;

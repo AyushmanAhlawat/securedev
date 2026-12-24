@@ -7,7 +7,10 @@ import { HOME_COPY } from "@/data/home-copy";
 
 const copy = HOME_COPY.projects;
 
-/** One project on Home: role/access, workspace state, commits behind, unread updates, and Manage access if allowed. */
+/**
+ * One project on Home: role/access, workspace state, commits behind, my last test result, unread updates, and Manage
+ * access if allowed.
+ */
 export function ProjectRow({ project, onManageAccess }: { project: HomeProject; onManageAccess: (project: HomeProject) => void }) {
   return (
     <li className="flex flex-wrap items-center gap-3 pr-5 hover:bg-selected/60">
@@ -26,6 +29,7 @@ export function ProjectRow({ project, onManageAccess }: { project: HomeProject; 
         <span className="text-xs text-muted">
           {copy.workspace[project.workspaceStatus] ?? project.workspaceStatus}
           {project.commitsBehind !== null && ` · ${project.commitsBehind === 0 ? copy.upToDate : copy.behind(project.commitsBehind)}`}
+          {project.lastTestStatus && ` · ${copy.tests[project.lastTestStatus] ?? project.lastTestStatus}`}
           {project.memberCount !== null && ` · ${copy.members(project.memberCount)}`}
         </span>
       </Link>

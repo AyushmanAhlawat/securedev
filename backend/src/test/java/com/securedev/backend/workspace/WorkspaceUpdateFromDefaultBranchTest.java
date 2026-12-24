@@ -137,6 +137,8 @@ class WorkspaceUpdateFromDefaultBranchTest {
     private RepositoryMirrorService repositoryMirrorService;
 
     private LocalGitTestRepository mirrorStandIn;
+    @Autowired
+    private com.securedev.backend.user.UserAccountRepository userAccountRepository;
     private UserAccount memberUserAccount;
     private Long sharedProjectId;
     private String memberWorkspaceId;
@@ -205,6 +207,17 @@ class WorkspaceUpdateFromDefaultBranchTest {
     }
 
     // ---------- K7: update ----------
+
+    /** BS-B2: an update may create a merge commit, so it needs a linked GitHub identity too; nothing changes. */
+    @Test
+    void anAccountWithoutALinkedGithubIdentityLinksItFirst() throws Exception {
+        String newMainCommit = mirrorStandIn.pushFile("src/New.java", "class New {}\n");
+        memberUserAccount.unlinkGithubIdentity();
+        userAccountRepository.save(memberUserAccount);
+        update().andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Link your GitHub account first")));
+        assertFalse(Files.exists(memberWorkTree.resolve("src/New.java")), newMainCommit + " not merged");
+    }
 
     @Test
     void noOwnCommitsFastForwardsBringsInANewBuildFileAndIsThenUpToDate() throws Exception {

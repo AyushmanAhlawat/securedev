@@ -59,7 +59,7 @@ class PackageProxyServiceImplTest {
                 List.of(temporaryDirectory.resolve("git-stores").toString()));
         PackageProxyProperties packageProxyProperties = new PackageProxyProperties(enabled,
                 "securedev-package-gateway:1", "securedev-npm-proxy:1", storageRoot.toString(), 1.0, 268_435_456L,
-                1.0, 1_073_741_824L, 256, 50, 300, 128, "20g", Duration.ofDays(30), Duration.ofSeconds(30));
+                1.0, 1_073_741_824L, 256, 50, 300, 128, "20g", "20g", Duration.ofDays(30), Duration.ofSeconds(30));
         return new PackageProxyServiceImpl(packageProxyProperties, fakeWorkspaceContainerRuntime,
                 new WorkspaceContainerSpecFactoryImpl(workspaceRuntimeProperties, TestCompanies.runtimeFolders(workspaceRuntimeProperties)), auditService);
     }

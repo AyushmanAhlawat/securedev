@@ -187,6 +187,25 @@ public class ProjectToolchainServiceImpl implements ProjectToolchainService {
     }
 
     @Override
+    public boolean proposeMissingToolchain(Long sharedProjectId, String toolName, String requestedVersion) {
+        if (!ToolchainToolNames.isSupportedTool(toolName) || !ToolchainToolNames.isValidRequestedVersion(toolName, requestedVersion)) {
+            return false;
+        }
+        Boolean added = transactionTemplate.execute(transactionStatus -> {
+            Long companyId = companyContext.requireCompanyId();
+            for (ProjectToolchainState state : ProjectToolchainState.values()) {
+                if (projectToolchainRepository.findAllByCompanyIdAndSharedProjectIdAndStateOrderByToolName(companyId,
+                        sharedProjectId, state).stream().anyMatch(toolchain -> toolchain.getToolName().equals(toolName))) {
+                    return false;
+                }
+            }
+            projectToolchainRepository.save(ProjectToolchain.proposed(companyId, sharedProjectId, toolName, requestedVersion));
+            return true;
+        });
+        return Boolean.TRUE.equals(added);
+    }
+
+    @Override
     public WorkspaceToolchainLayout requireReadyWorkspaceToolchain(Long sharedProjectId) {
         List<ProjectToolchain> confirmedToolchains = confirmedToolchainsOf(sharedProjectId);
         List<String> containerBinDirectories = new ArrayList<>();

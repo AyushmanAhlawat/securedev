@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProjectOverviewApiTest {
 
     private static final List<String> ALL_PROJECT_PERMISSIONS = List.of("audit.view", "project.code.write",
-            "project.members.manage", "project.preview.manage", "project.services.confirm", "project.settings.manage");
+            "project.members.manage", "project.preview.manage", "project.services.confirm", "project.settings.manage",
+            "project.tests.bypass");
 
     /** Section → its read endpoint, and whether it needs membership (true) on top of a permission (or none). */
     private record Section(String path, boolean needsMembership, String permission) {
@@ -54,6 +55,7 @@ class ProjectOverviewApiTest {
             new Section("/preview-settings", true, null),
             new Section("/announcements", true, null),
             new Section("/anti-leak-settings", true, null),
+            new Section("/tests", true, null),
             new Section("/audit-events", true, "audit.view"));
 
     @Autowired private MockMvc mockMvc;

@@ -1,0 +1,45 @@
+# SecureDev pinned toolchains (T-G1): mise lockfile entries — exact version + checksum per platform. The installer runs
+# `mise install` in locked mode against ONE of these entries: a different version or a changed archive is refused.
+# Regenerate (then review the diff and the URLs): in securedev-installer:1, a mise.toml with
+#   java = ["temurin-17", "temurin-21"] and maven = "3.9", then `mise lock --platform linux-x64,linux-arm64`.
+
+lockfile_version = 3
+
+[[tools.java]]
+version = "temurin-21.0.13.1+2.0.LTS"
+backend = "core:java"
+specifiers = ["temurin-21"]
+
+[tools.java."platforms.linux-arm64"]
+checksum = "sha256:8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1"
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz"
+
+[tools.java."platforms.linux-x64"]
+checksum = "sha256:bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+
+[[tools.java]]
+version = "temurin-17.0.21.1+2"
+backend = "core:java"
+specifiers = ["temurin-17"]
+
+[tools.java."platforms.linux-arm64"]
+checksum = "sha256:1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58"
+url = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz"
+
+[tools.java."platforms.linux-x64"]
+checksum = "sha256:0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4"
+url = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz"
+
+[[tools.maven]]
+version = "3.9.16"
+backend = "aqua:apache/maven"
+specifiers = ["3.9"]
+
+[tools.maven."platforms.linux-arm64"]
+checksum = "sha512:831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6"
+url = "https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz"
+
+[tools.maven."platforms.linux-x64"]
+checksum = "sha512:831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6"
+url = "https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz"

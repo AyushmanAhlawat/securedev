@@ -240,6 +240,14 @@ class AntiLeakApiTest {
         mockMvc.perform(get("/api/v1/workspaces/{id}/anti-leak-policy", memberWorkspaceId))
                 .andExpect(jsonPath("$.watermarkEnabled").value(false))
                 .andExpect(jsonPath("$.watermarkText").value(nullValue()));
+
+        // BS-B1: a password account (no GitHub login) gets its name, never "null".
+        memberUserAccount.unlinkGithubIdentity();
+        signInAs(ownerUserAccount);
+        putSettings("{\"copyLineLimit\":5,\"watermarkEnabled\":true}").andExpect(status().isOk());
+        signInAs(memberUserAccount);
+        mockMvc.perform(get("/api/v1/workspaces/{id}/anti-leak-policy", memberWorkspaceId))
+                .andExpect(jsonPath("$.watermarkText").value(matchesPattern("^(?!null).+ · \\d{4}-.*Z$")));
     }
 
     // ---------- browser security events (H12) ----------

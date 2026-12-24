@@ -5,7 +5,7 @@
 | `securedev-base:1` | `base/` | L0: Ubuntu 24.04, user `dev` (1000:1000), build tools, `python3`, one pinned `mise`, DB clients for project services (`psql`, `mysql`, `redis-cli` from apt by name; `mongosh` pinned + SHA256-checked). No languages, no git/ssh/curl/wget/sudo, no setuid files. The file helper `/usr/local/libexec/securedev-files` (Feature C2, root-owned 0755, label `securedev.files-helper`). |
 | `securedev-base-tauri:1` | `base-tauri/` | L0b: `securedev-base:1` + the Linux libraries Tauri v2 needs (webkit2gtk 4.1, gtk3, appindicator, rsvg, xdo). |
 | `securedev-installer:1` | `installer/` | ONLY for the short-lived mise installer container: `securedev-base:1` + `curl` (rustup's installer downloads with curl). Never used for workspace containers. |
-| `securedev-package-gateway:1` | `package-gateway/` | Feature I2: nginx (non-root, uid 101). The ONLY thing a workspace container can reach (DNS name `packages`). GET/HEAD only (everything else 405), per-source rate limit (429), JSON access log (time, source, method, path, status; never headers). `/npm/` → Verdaccio, `/crates/` → its own crates.io cache. |
+| `securedev-package-gateway:1` | `package-gateway/` | Feature I2: nginx (non-root, uid 101). The ONLY thing a workspace container can reach (DNS name `packages`). GET/HEAD only (everything else 405), per-source rate limit (429), JSON access log (time, source, method, path, status; never headers). `/npm/` → Verdaccio, `/crates/` → its own crates.io cache, `/maven2/` → its own Maven Central cache (T-G1; metadata 10 min, artifacts a year; no "." or ".." path segments). |
 | `securedev-npm-proxy:1` | `npm-proxy/` | Feature I2: Verdaccio (MIT, non-root uid 10001) as a read-only npm cache. No publish/unpublish/sign-up, no web UI, no audit endpoint. Reachable only from the gateway. |
 
 Ubuntu 24.04 is pinned by digest in `base/Dockerfile` (both stages). To move to a newer Ubuntu, replace
@@ -13,6 +13,16 @@ the digest on both `FROM` lines and rebuild all three images.
 
 Languages are never baked in. They come read-only from the toolchain store (L1), which `mise` fills
 on the server in a short-lived installer container.
+
+**Java (T-G1).** Temurin JDK 17 and 21 and Maven 3.9 are installed from SecureDev's own lock,
+`backend/src/main/resources/toolchain/pinned-tools.lock` (mise lockfile entries: exact version + checksum for
+linux-x64 and linux-arm64). The installer runs `mise install <tool>` in mise's locked mode against that one entry: a
+different version or a changed archive is refused. The installed Maven gets SecureDev's `conf/settings.xml` (every
+repository through `http://packages/maven2`, local repository in the workspace cache); workspaces get `JAVA_HOME` and
+`MVNW_REPOURL` (the Maven wrapper downloads Maven through the gateway too). No Gradle toolchain (its ~130 MB
+distribution, and the wrapper downloads from services.gradle.org). To move to newer versions: in
+`securedev-installer:1` write a mise.toml with `java = ["temurin-17", "temurin-21"]` and `maven = "3.9"`, run
+`mise lock --platform linux-x64,linux-arm64`, review the URLs and checksums, replace the entries in the lock file.
 
 ## Build
 

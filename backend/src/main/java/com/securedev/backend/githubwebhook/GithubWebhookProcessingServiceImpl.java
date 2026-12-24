@@ -17,6 +17,7 @@ import com.securedev.backend.toolchain.ProjectToolchainProposalService;
 import com.securedev.backend.project.SharedProjectAppAccessService;
 import com.securedev.backend.project.SharedProjectStatus;
 import com.securedev.backend.projectservices.ProjectServicesProposalService;
+import com.securedev.backend.testgate.ProjectTestProposalService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -55,6 +56,7 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
     private final AuditService auditService;
     private final ProjectToolchainProposalService projectToolchainProposalService;
     private final ProjectServicesProposalService projectServicesProposalService;
+    private final ProjectTestProposalService projectTestProposalService;
     private final DefaultBranchUpdateTracker defaultBranchUpdateTracker;
     private final ApplicationEventPublisher applicationEventPublisher;
     /** Each DB step is its own short transaction (we run after the request's transaction committed). */
@@ -70,6 +72,7 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
                                               AuditService auditService,
                                               ProjectToolchainProposalService projectToolchainProposalService,
                                               ProjectServicesProposalService projectServicesProposalService,
+                                              ProjectTestProposalService projectTestProposalService,
                                               DefaultBranchUpdateTracker defaultBranchUpdateTracker,
                                               ApplicationEventPublisher applicationEventPublisher,
                                               PlatformTransactionManager transactionManager,
@@ -84,6 +87,7 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
         this.auditService = auditService;
         this.projectToolchainProposalService = projectToolchainProposalService;
         this.projectServicesProposalService = projectServicesProposalService;
+        this.projectTestProposalService = projectTestProposalService;
         this.defaultBranchUpdateTracker = defaultBranchUpdateTracker;
         this.applicationEventPublisher = applicationEventPublisher;
         this.newTransactionTemplate = new TransactionTemplate(transactionManager);
@@ -192,6 +196,9 @@ public class GithubWebhookProcessingServiceImpl implements GithubWebhookProcessi
                         linkedProject.sharedProjectId(), linkedProject.defaultBranchName());
                 // .securedev/services.yaml: PROPOSED only, the owner confirms.
                 projectServicesProposalService.proposeServicesFromMirror(
+                        linkedProject.sharedProjectId(), linkedProject.defaultBranchName());
+                // Feature T: the test section (or what the build files suggest): PROPOSED only.
+                projectTestProposalService.proposeTestsFromMirror(
                         linkedProject.sharedProjectId(), linkedProject.defaultBranchName());
             }
             // Whichever refresh runs (coalesced ones included) publishes every pending update it brought in.

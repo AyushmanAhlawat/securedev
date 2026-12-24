@@ -80,7 +80,7 @@ class ToolchainInstallServiceImplTest {
         toolchainStoreLocator = new ToolchainStoreLocatorImpl(toolchainProperties, fakeWorkspaceContainerRuntime);
         MiseInstallerRunner miseInstallerRunner = new MiseInstallerRunnerImpl(
                 new WorkspaceContainerSpecFactoryImpl(workspaceRuntimeProperties, TestCompanies.runtimeFolders(workspaceRuntimeProperties)), fakeWorkspaceContainerRuntime,
-                toolchainProperties);
+                toolchainProperties, new PinnedToolchainsImpl());
         stubInMemoryRepository();
         toolchainInstallService = new ToolchainInstallServiceImpl(toolchainInstallRepository, toolchainStoreLocator,
                 miseInstallerRunner, auditService, installExecutor::execute, toolchainProperties);

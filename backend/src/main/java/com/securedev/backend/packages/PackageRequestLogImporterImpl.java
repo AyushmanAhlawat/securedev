@@ -50,6 +50,9 @@ public class PackageRequestLogImporterImpl implements PackageRequestLogImporter 
             "^/npm/((?:@[A-Za-z0-9._~-]{1,100}/)?([A-Za-z0-9._~-]{1,214}))/-/([A-Za-z0-9._~+-]{1,280})\\.tgz$");
     private static final Pattern CRATE_DOWNLOAD_PATH = Pattern.compile(
             "^/crates/dl/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9.+-]{1,64})/download$");
+    /** "/maven2/org/junit/jupiter/junit-jupiter-api/5.11.4/junit-jupiter-api-5.11.4.jar": jars only (not poms or metadata). */
+    private static final Pattern MAVEN_JAR_PATH = Pattern.compile(
+            "^/maven2/((?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}/){1,20})([A-Za-z0-9_-][A-Za-z0-9_.-]{0,99})/([A-Za-z0-9_+-][A-Za-z0-9_.+-]{0,63})/\\2-\\3(?:-[A-Za-z0-9_.-]{1,64})?\\.jar$");
     private static final Pattern PACKAGE_VERSION = Pattern.compile("^[0-9A-Za-z.+-]{1,64}$");
 
     private final PackageProxyProperties packageProxyProperties;
@@ -237,7 +240,7 @@ public class PackageRequestLogImporterImpl implements PackageRequestLogImporter 
     record RequestedPackage(PackageEcosystem ecosystem, String name, String version) {
     }
 
-    /** An npm tarball or a crate download; metadata and index requests are not counted. */
+    /** An npm tarball, a crate download or a Maven jar; metadata and index requests are not counted. */
     static Optional<RequestedPackage> requestedPackageOf(String gatewayPath) {
         Matcher npmTarball = NPM_TARBALL_PATH.matcher(gatewayPath);
         if (npmTarball.matches()) {
@@ -254,6 +257,13 @@ public class PackageRequestLogImporterImpl implements PackageRequestLogImporter 
         Matcher crateDownload = CRATE_DOWNLOAD_PATH.matcher(gatewayPath);
         if (crateDownload.matches()) {
             return Optional.of(new RequestedPackage(PackageEcosystem.CRATES, crateDownload.group(1), crateDownload.group(2)));
+        }
+        Matcher mavenJar = MAVEN_JAR_PATH.matcher(gatewayPath);
+        if (mavenJar.matches()) {
+            String groupId = mavenJar.group(1).substring(0, mavenJar.group(1).length() - 1).replace('/', '.');
+            String name = groupId + ":" + mavenJar.group(2);
+            return name.length() <= 214 ? Optional.of(new RequestedPackage(PackageEcosystem.MAVEN, name, mavenJar.group(3)))
+                    : Optional.empty();
         }
         return Optional.empty();
     }

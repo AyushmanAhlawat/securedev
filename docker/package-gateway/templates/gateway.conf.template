@@ -11,6 +11,8 @@ limit_conn_status 429;
 
 proxy_cache_path /var/cache/securedev-gateway/crates levels=1:2 keys_zone=crates:20m
                  max_size=${GATEWAY_CRATES_CACHE_MAX_SIZE} inactive=365d use_temp_path=off;
+proxy_cache_path /var/cache/securedev-gateway/maven levels=1:2 keys_zone=maven:20m
+                 max_size=${GATEWAY_MAVEN_CACHE_MAX_SIZE} inactive=365d use_temp_path=off;
 
 server {
     listen 80 default_server;
@@ -100,6 +102,21 @@ server {
         proxy_cache_valid 200 365d;
         proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
         proxy_cache_lock on;
+    }
+
+    # ---------- Maven Central (T-G1): Maven, the Maven wrapper (MVNW_REPOURL) ----------
+    # Every path segment starts with a letter, digit, "_" or "-" (never "." or ".."). Metadata lists new versions:
+    # kept 10 minutes. Everything else of a released version (jars, poms, checksums) never changes: kept a year.
+    location ~ "^/maven2/(?:[A-Za-z0-9_-][A-Za-z0-9_.+-]{0,199}/){1,30}maven-metadata\.xml(?:\.(?:sha1|sha256|sha512|md5))?$" {
+        include /etc/nginx/securedev-maven-upstream.conf;
+        proxy_cache_valid 200 10m;
+        proxy_cache_valid 404 1m;
+    }
+
+    location ~ "^/maven2/(?:[A-Za-z0-9_-][A-Za-z0-9_.+-]{0,199}/){1,30}[A-Za-z0-9_-][A-Za-z0-9_.+-]{0,199}$" {
+        include /etc/nginx/securedev-maven-upstream.conf;
+        proxy_cache_valid 200 365d;
+        proxy_cache_valid 404 1m;
     }
 
     # Nothing else: git, GitHub or arbitrary tarball URLs have no route.

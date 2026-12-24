@@ -113,6 +113,7 @@ class WorkspaceToolchainPackagesDockerTest {
         Path gatewayStorage = Files.createDirectories(storageRoot.resolve("gateway"));
         Files.createDirectories(gatewayStorage.resolve("logs"));
         Files.createDirectories(gatewayStorage.resolve("crates"));
+        Files.createDirectories(gatewayStorage.resolve("maven"));
         String gatewayContainerId = workspaceContainerRuntime.startInfrastructureContainer(
                 workspaceContainerSpecFactory.createInfrastructureContainerSpec(new InfrastructureContainerRequest(
                         GATEWAY_ROLE, "securedev-package-gateway:1", "101", List.of(), storageRoot, gatewayStorage,

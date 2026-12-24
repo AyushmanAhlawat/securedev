@@ -3,6 +3,7 @@ package com.securedev.backend.antileak;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.antileak.dto.ProjectAntiLeakSettingsResponse;
 import com.securedev.backend.antileak.dto.WorkspaceAntiLeakPolicyResponse;
+import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountService;
 import com.securedev.backend.workspace.WorkspaceAccessContext;
 import com.securedev.backend.workspace.WorkspaceService;
@@ -57,10 +58,15 @@ public class WorkspaceAntiLeakPolicyServiceImpl implements WorkspaceAntiLeakPoli
                 projectAntiLeakSettings.watermarkEnabled(), watermarkText);
     }
 
-    /** GitHub login + server time (decision 5): identifies who leaked a screenshot, without an email address. */
+    /**
+     * GitHub login (else the account's name, BS-B1: password accounts have no login) + server time (decision 5):
+     * identifies who leaked a screenshot.
+     */
     private String buildWatermarkText(Long actingUserAccountId) {
-        String githubLogin = userAccountService.getUserAccountById(companyContext.requireCompanyId(), actingUserAccountId).getGithubLogin();
+        UserAccount userAccount = userAccountService.getUserAccountById(companyContext.requireCompanyId(), actingUserAccountId);
+        String name = userAccount.getGithubLogin() != null ? userAccount.getGithubLogin()
+                : userAccount.getDisplayName() != null ? userAccount.getDisplayName() : "#" + userAccount.getUserAccountId();
         Instant serverTime = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-        return githubLogin + WATERMARK_SEPARATOR + serverTime;
+        return name + WATERMARK_SEPARATOR + serverTime;
     }
 }
