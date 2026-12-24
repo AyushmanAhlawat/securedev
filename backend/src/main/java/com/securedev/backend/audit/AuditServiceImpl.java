@@ -9,6 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.securedev.backend.audit.dto.AuditEventResponse;
 import org.springframework.data.domain.PageRequest;
 
+import org.springframework.beans.factory.annotation.Value;
+
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -19,12 +23,17 @@ public class AuditServiceImpl implements AuditService {
     private final AuditEventRepository auditEventRepository;
     private final CompanyContext companyContext;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final SecurityLog securityLog;
+    private final Duration retention;
 
     public AuditServiceImpl(AuditEventRepository auditEventRepository, CompanyContext companyContext,
-                            ApplicationEventPublisher applicationEventPublisher) {
+                            ApplicationEventPublisher applicationEventPublisher, SecurityLog securityLog,
+                            @Value("${securedev.audit.retention:400d}") Duration retention) {
+        this.retention = retention;
         this.auditEventRepository = auditEventRepository;
         this.companyContext = companyContext;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.securityLog = securityLog;
     }
 
     /**
@@ -45,6 +54,7 @@ public class AuditServiceImpl implements AuditService {
         Long companyId = companyContext.requireCompanyId();
         String target = truncate(auditTargetDescription);
         auditEventRepository.save(new AuditEvent(companyId, auditEventType, actorUserAccountId, sharedProjectId, target));
+        securityLog.record(auditEventType, companyId, actorUserAccountId, sharedProjectId, subjectUserAccountId);
         applicationEventPublisher.publishEvent(new AuditRecordedEvent(companyId, auditEventType, actorUserAccountId,
                 sharedProjectId, target, subjectUserAccountId));
     }
@@ -53,6 +63,7 @@ public class AuditServiceImpl implements AuditService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordSystemAuditEvent(AuditEventType auditEventType, String auditTargetDescription) {
         auditEventRepository.save(new AuditEvent(null, auditEventType, null, null, truncate(auditTargetDescription)));
+        securityLog.record(auditEventType, null, null, null, null);
     }
 
     @Override
@@ -64,6 +75,12 @@ public class AuditServiceImpl implements AuditService {
                 .stream()
                 .map(AuditEventResponse::from)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public int deleteExpired() {
+        return auditEventRepository.deleteOccurredBefore(Instant.now().minus(retention));
     }
 
     private static String truncate(String auditTargetDescription) {

@@ -1,7 +1,5 @@
 package com.securedev.backend.githubwebhook;
 
-import com.securedev.backend.audit.AuditEventType;
-import com.securedev.backend.audit.AuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,16 +30,16 @@ public class GithubWebhookController {
 
     private final GithubWebhookSignatureVerifier githubWebhookSignatureVerifier;
     private final GithubWebhookDeliveryService githubWebhookDeliveryService;
-    private final AuditService auditService;
+    private final RejectedWebhookAuditor rejectedWebhookAuditor;
     private final int maxPayloadBytes;
 
     public GithubWebhookController(GithubWebhookSignatureVerifier githubWebhookSignatureVerifier,
                                    GithubWebhookDeliveryService githubWebhookDeliveryService,
-                                   AuditService auditService,
+                                   RejectedWebhookAuditor rejectedWebhookAuditor,
                                    GithubWebhookProperties githubWebhookProperties) {
         this.githubWebhookSignatureVerifier = githubWebhookSignatureVerifier;
         this.githubWebhookDeliveryService = githubWebhookDeliveryService;
-        this.auditService = auditService;
+        this.rejectedWebhookAuditor = rejectedWebhookAuditor;
         this.maxPayloadBytes = githubWebhookProperties.maxPayloadBytes();
     }
 
@@ -94,9 +92,8 @@ public class GithubWebhookController {
         return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook payload too large");
     }
 
-    /** Reason + delivery id only: never the body, the signature or other headers. */
+    /** Reason + delivery id only: never the body, the signature or other headers (J4.4: capped per minute). */
     private void recordRejectedDelivery(String safeReason, String validDeliveryId) {
-        auditService.recordSystemAuditEvent(AuditEventType.GITHUB_WEBHOOK_REJECTED,
-                validDeliveryId == null ? safeReason : safeReason + " (delivery " + validDeliveryId + ")");
+        rejectedWebhookAuditor.rejected(safeReason, validDeliveryId);
     }
 }

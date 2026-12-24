@@ -11,16 +11,24 @@ import java.util.List;
  * @param storeDirectoryPath staging folder mounted rw at /store (MISE_DATA_DIR), or null for none
  * @param lockedInstall      T-G1: run in /store/.lock (a mise.toml + mise.lock the backend wrote there) with mise's
  *                           locked mode: only that exact version, only with the lock's checksum
+ * @param egressNetwork      J1.8: the restricted installer network, or null for Docker's bridge (development)
+ * @param extraHosts         J1.8: "host:gateway-ip" for each allowed download host
  */
 public record InstallerContainerRequest(String imageName, List<String> miseArguments, Path storeDirectoryPath,
-                                        boolean lockedInstall) {
+                                        boolean lockedInstall, String egressNetwork, List<String> extraHosts) {
 
     public InstallerContainerRequest {
         miseArguments = List.copyOf(miseArguments);
+        extraHosts = extraHosts == null ? List.of() : List.copyOf(extraHosts);
     }
 
     public InstallerContainerRequest(String imageName, List<String> miseArguments, Path storeDirectoryPath) {
         this(imageName, miseArguments, storeDirectoryPath, false);
+    }
+
+    public InstallerContainerRequest(String imageName, List<String> miseArguments, Path storeDirectoryPath,
+                                     boolean lockedInstall) {
+        this(imageName, miseArguments, storeDirectoryPath, lockedInstall, null, List.of());
     }
 
     @Override

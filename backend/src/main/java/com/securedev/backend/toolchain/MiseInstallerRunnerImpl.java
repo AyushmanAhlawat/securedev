@@ -47,10 +47,21 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
     private final ToolchainProperties toolchainProperties;
     private final PinnedToolchains pinnedToolchains;
+    /** J1.8: restricted = only the allowed hosts, through the gateway (null = Docker's bridge, e.g. unit tests). */
+    private final com.securedev.backend.packages.InstallerEgress installerEgress;
 
     public MiseInstallerRunnerImpl(WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
                                    WorkspaceContainerRuntime workspaceContainerRuntime,
                                    ToolchainProperties toolchainProperties, PinnedToolchains pinnedToolchains) {
+        this(workspaceContainerSpecFactory, workspaceContainerRuntime, toolchainProperties, pinnedToolchains, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MiseInstallerRunnerImpl(WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
+                                   WorkspaceContainerRuntime workspaceContainerRuntime,
+                                   ToolchainProperties toolchainProperties, PinnedToolchains pinnedToolchains,
+                                   com.securedev.backend.packages.InstallerEgress installerEgress) {
+        this.installerEgress = installerEgress;
         this.pinnedToolchains = pinnedToolchains;
         this.workspaceContainerSpecFactory = workspaceContainerSpecFactory;
         this.workspaceContainerRuntime = workspaceContainerRuntime;
@@ -174,12 +185,18 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
     private OneShotContainerResult runMise(List<String> miseArguments, Path stagingDirectory, Duration timeout,
                                            boolean lockedInstall) {
         try {
+            java.util.Optional<com.securedev.backend.packages.InstallerEgress.Route> route = installerEgress == null
+                    ? java.util.Optional.empty() : installerEgress.route();
             return workspaceContainerRuntime.runOneShotContainer(
                     workspaceContainerSpecFactory.createInstallerContainerSpec(new InstallerContainerRequest(
-                            toolchainProperties.installerImage(), miseArguments, stagingDirectory, lockedInstall)),
+                            toolchainProperties.installerImage(), miseArguments, stagingDirectory, lockedInstall,
+                            route.map(com.securedev.backend.packages.InstallerEgress.Route::networkName).orElse(null),
+                            route.map(com.securedev.backend.packages.InstallerEgress.Route::extraHosts).orElse(List.of()))),
                     timeout);
         } catch (WorkspaceContainerRuntimeException | WorkspaceContainerSpecRefusedException runtimeFailure) {
             throw new ToolchainInstallerException(runtimeFailure.getMessage()); // both are fixed, path-free texts
+        } catch (IllegalStateException noRoute) {
+            throw new ToolchainInstallerException("the installer's restricted route is not ready (package gateway)");
         }
     }
 

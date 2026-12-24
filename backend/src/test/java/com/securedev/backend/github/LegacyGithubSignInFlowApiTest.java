@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * through today's whole flow: sign-in → me → project → member with a folder → workspace open → list / read / save →
  * changes → branch → commit (a local bare repository stands in for GitHub).
  */
-@SpringBootTest
+@SpringBootTest(properties = "securedev.auth.legacy-github-signin=true")
 @AutoConfigureMockMvc
 class LegacyGithubSignInFlowApiTest {
 

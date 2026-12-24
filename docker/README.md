@@ -101,8 +101,16 @@ Networks (created by SecureDev, labelled `managed-by=securedev`):
 | `securedev-egress` | no (internet) | gateway, Verdaccio |
 | `securedev-packages-backend` | yes | gateway, Verdaccio (alias `verdaccio`) |
 | one per workspace | yes | that workspace container + the gateway (alias `packages`) |
+| `securedev-installer-egress-<instance>` (J1.8, only when `securedev.installer-egress.restricted=true`) | yes | the gateway + toolchain installer runs |
 
 Workspace containers never share a network, and have no route anywhere but the gateway.
+
+**J1.8 (24 Dec):** `nginx.conf` now has `stream { include /var/cache/securedev-gateway/egress/*.conf; }`. With the
+installer egress restricted (production), SecureDev writes `egress/installer-egress.conf` into the gateway's storage:
+port 443 passes TLS through unchanged (`ssl_preread`, nothing decrypted) to the allow-listed host names only, and only
+from the installer network's subnet (`allow <subnet>; deny all;`). Without the file the glob matches nothing and there
+is no stream server. The image was rebuilt for this (`nginx -t` checked with and without the file): the gateway
+container is recreated on its next start.
 
 The base build downloads one pinned mise release from GitHub and checks it against the release's
 published `SHASUMS256.txt`; the build fails on a mismatch. To also pin the hash itself, copy the line
@@ -114,6 +122,27 @@ docker build -t securedev-base:1 --label securedev.image=base \
 ```
 
 Change the mise version with `--build-arg MISE_VERSION=<version without the v>`.
+
+## Vulnerability scan (J5.3) and monthly rebuild
+
+After every build, and at least monthly:
+```sh
+docker/scan-images.sh                       # all six images; exit 1 = a CRITICAL finding with a fix (blocks a release)
+docker/scan-images.sh securedev-installer:1 # one image
+```
+Results and decisions: `docs/image-scan.md`. Monthly rebuild (first Monday of the month):
+1. Resolve the current digest of every base image (`docker buildx imagetools inspect <tag> --format '{{json .Manifest.Digest}}'`),
+   put it on the `FROM` lines, review the change (release notes).
+2. Check each pinned download (mise, mongosh, Go, Rust, …) for a newer release; update version **and** checksums
+   per architecture.
+3. Build in this order: base → base-tauri → installer (both start `FROM securedev-base:1`), package-gateway,
+   npm-proxy, preview-gateway. A stale installer (built on an older base) was the main finding of the first scan.
+4. Run the offline check below for each image, then `docker/scan-images.sh`; update `docs/image-scan.md`.
+5. Rebuilt images change their content id: workspace containers are recreated on their next open, gateways and
+   Verdaccio on the next start of SecureDev.
+
+Size (J5.4, not changed): base 1.89 GB, base-tauri 2.83 GB. Candidates if it matters: mongosh's bundled Node
+(~100 MB) and `/usr/share/doc` + man pages. Not done now: each needs a workspace re-test of every toolchain.
 
 ## Check
 

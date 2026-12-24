@@ -14,7 +14,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import com.securedev.backend.web.WebProperties;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -35,15 +39,23 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    /** The same list the proxy sends with the SPA (deploy/caddy/Caddyfile). */
+    public static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), "
+            + "serial=(), bluetooth=(), hid=(), display-capture=(), interest-cohort=()";
     static final String CSRF_REFUSED_MESSAGE = "This request is missing a valid CSRF token. Reload the page and try again.";
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, UserSessionService userSessionService)
-            throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, UserSessionService userSessionService,
+                                                   WebProperties webProperties) throws Exception {
+        // J2.2: the SPA reads XSRF-TOKEN (not HttpOnly); Secure behind TLS.
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.secure(webProperties.secureCookies()).sameSite("Lax"));
 
         http
                 .csrf(csrf -> csrf
                         .spa()
+                        .csrfTokenRepository(csrfTokenRepository)
                         // Exactly this path: GitHub has no session/CSRF token; the HMAC signature protects it.
                         .ignoringRequestMatchers(GithubWebhookController.GITHUB_WEBHOOK_PATH))
                 .cors(cors -> { })
@@ -54,6 +66,13 @@ public class SecurityConfig {
                                 writeError(request, response, HttpStatus.FORBIDDEN, CSRF_REFUSED_MESSAGE))
                         .authenticationEntryPoint((request, response, unauthenticated) ->
                                 writeError(request, response, HttpStatus.UNAUTHORIZED, "Please sign in")))
+                // J2.7: API answers are JSON only: nothing may load, run or frame them. HSTS only on https requests.
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(API_CONTENT_SECURITY_POLICY))
+                        .frameOptions(frame -> frame.deny())
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
+                        .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY)))
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())

@@ -23,7 +23,7 @@ class DefaultBranchUpdateTrackerImplTest {
     private final RepositoryMirrorService repositoryMirrorService = mock(RepositoryMirrorService.class);
     private final MovableClock clock = new MovableClock(Instant.parse("2026-12-19T12:00:00Z"));
     private final DefaultBranchUpdateTracker defaultBranchUpdateTracker =
-            new DefaultBranchUpdateTrackerImpl(repositoryMirrorService, clock);
+            new DefaultBranchUpdateTrackerImpl(repositoryMirrorService, new com.securedev.backend.sharedstate.InMemorySharedStateStore(clock));
 
     private static DefaultBranchUpdatedEvent update(Long sharedProjectId, char afterDigit, String deliveryId) {
         return new DefaultBranchUpdatedEvent(sharedProjectId, "a".repeat(40), String.valueOf(afterDigit).repeat(40),

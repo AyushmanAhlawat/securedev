@@ -44,6 +44,8 @@ public class WorkspaceTerminalWebSocketHandler extends AbstractWebSocketHandler 
     /** Set by {@link TerminalTicketHandshakeInterceptor} after the ticket was redeemed. */
     public static final String TICKET_GRANT_ATTRIBUTE = "securedev.terminalTicketGrant";
     static final String TOO_MANY_TERMINALS_REASON = "Too many terminals for this workspace";
+    /** J1: the user's own cap across all their workspaces. */
+    static final String TOO_MANY_USER_TERMINALS_REASON = "Too many terminals open in your workspaces";
     static final String ONLY_RESIZE_TEXT_REASON = "Only resize messages are accepted as text";
     static final String TOO_MUCH_EARLY_INPUT_REASON = "Too much input before the shell started";
     private static final int INITIAL_COLUMNS = 80;
@@ -97,7 +99,9 @@ public class WorkspaceTerminalWebSocketHandler extends AbstractWebSocketHandler 
                 webSocketSession.getId(), terminalTicketGrant,
                 (closeCode, safeReason) -> closeQuietly(safeWebSocketSession, new CloseStatus(closeCode, safeReason)));
         if (activeTerminalSession.isEmpty()) {
-            closeQuietly(safeWebSocketSession, CloseStatus.POLICY_VIOLATION.withReason(TOO_MANY_TERMINALS_REASON));
+            closeQuietly(safeWebSocketSession, CloseStatus.POLICY_VIOLATION.withReason(
+                    terminalSessionRegistry.workspaceAtTerminalLimit(terminalTicketGrant.workspaceId())
+                            ? TOO_MANY_TERMINALS_REASON : TOO_MANY_USER_TERMINALS_REASON));
             return;
         }
         // Registered before the (slow) container start: input arriving meanwhile is buffered, not lost.

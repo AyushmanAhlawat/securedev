@@ -22,7 +22,11 @@ import java.time.Instant;
 @Entity
 @Table(
         name = "audit_events",
-        indexes = @Index(name = "idx_audit_company_project_time", columnList = "company_id, shared_project_id, occurred_at")
+        indexes = {
+                @Index(name = "idx_audit_company_project_time", columnList = "company_id, shared_project_id, occurred_at"),
+                @Index(name = "idx_audit_company_actor_time", columnList = "company_id, actor_user_account_id, occurred_at"),
+                @Index(name = "idx_audit_occurred_at", columnList = "occurred_at")
+        }
 )
 public class AuditEvent {
 

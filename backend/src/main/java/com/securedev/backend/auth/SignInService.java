@@ -173,7 +173,9 @@ public class SignInService {
                 }
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, WRONG_CODE_MESSAGE);
             }
-            mfaTicketStore.consume(ticket);
+            if (!mfaTicketStore.consume(ticket)) { // J3: a parallel request used it first
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, TICKET_EXPIRED_MESSAGE);
+            }
             account.recordSignIn(now);
             userSessionService.start(account, SignInMethod.PASSWORD, request);
             auditService.recordAuditEvent(AuditEventType.LOGIN_SUCCEEDED, account.getUserAccountId(), null,
@@ -215,7 +217,9 @@ public class SignInService {
                 }
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, WRONG_CODE_MESSAGE);
             }
-            mfaTicketStore.consume(ticket);
+            if (!mfaTicketStore.consume(ticket)) { // J3: a parallel request used it first
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, TICKET_EXPIRED_MESSAGE);
+            }
             HttpSession oldSession = request.getSession(false);
             if (oldSession != null) {
                 oldSession.invalidate();

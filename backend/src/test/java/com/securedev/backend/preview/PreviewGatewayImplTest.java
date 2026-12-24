@@ -121,8 +121,9 @@ class PreviewGatewayImplTest {
         assertTrue(config.contains("\"" + targetA.hostAndPort() + "\" 1;"));
         assertEquals(1, count(config, "\" 1;\n") - 1, "one target (+ the key line)");
         assertTrue(config.contains("172.30.") && config.contains("/24 1;"), "the edge subnet only");
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(storageRoot.resolve("config/preview.conf"))));
-        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(storageRoot.resolve("config"))));
+        // Never "other"; the group class is the ACL mask through which the gateway (uid 101) reads it under rootless (J1).
+        assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(storageRoot.resolve("config/preview.conf"))));
+        assertEquals("rwxr-x---", PosixFilePermissions.toString(Files.getPosixFilePermissions(storageRoot.resolve("config"))));
 
         PreviewTarget targetB = previewGateway.openTarget("bbbbbbbbbbbbbbbbbbbb", "ws-gwb00001", containerB, 3000);
         PreviewTarget secondOnA = previewGateway.openTarget("cccccccccccccccccccc", "ws-gwa00001", containerA, 5000);

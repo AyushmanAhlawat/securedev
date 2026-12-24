@@ -189,6 +189,18 @@ public class DockerWorkspaceFileHelper implements WorkspaceFileHelper {
         workspaceContainerService.recordWorkspaceContainerActivity(workspaceId);
     }
 
+    /**
+     * C2-G5 (J1): production runs the helper's self-test once at start-up on this server's architecture; a failure
+     * means every file operation answers the 503 at once (instead of finding out on the first one).
+     */
+    public void recordStartupSelfTest(boolean supported) {
+        kernelSupported = supported;
+        if (!supported && unsupportedKernelLogged.compareAndSet(false, true)) {
+            LOGGER.error("File operations are unavailable: this server's kernel lacks openat2/renameat2 "
+                    + "(Linux 5.6+ needed, not under emulation)");
+        }
+    }
+
     private byte[] runChecked(String workspaceId, String containerId, List<String> helperArguments, byte[] content) {
         if (kernelSupported == null) {
             outputOf(workspaceId, runLocked(workspaceId, containerId, List.of("self-test"), null));

@@ -276,13 +276,15 @@ public class PreviewGatewayImpl implements PreviewGateway {
             }
             fileChannel.force(true);
         }
-        setOwnerOnly(configFile, "rw-------");
+        // J1: no "other" access; the group class is the ACL mask under rootless Docker, where the gateway (uid 101)
+        // reads this through the folder's ACL entry (development: the backend's own group).
+        setOwnerOnly(configFile, "rw-r-----");
     }
 
     private Path configFolder() throws IOException {
         Path configFolder = storageRootDirectory.resolve(CONFIG_FOLDER).normalize();
         Files.createDirectories(configFolder);
-        setOwnerOnly(configFolder, "rwx------");
+        setOwnerOnly(configFolder, "rwxr-x---");
         return configFolder;
     }
 

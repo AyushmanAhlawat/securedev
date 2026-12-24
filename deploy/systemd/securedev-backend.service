@@ -1,0 +1,39 @@
+# J1: SecureDev's backend as its own non-root user, writing only its data folders.
+# Install: see docs/deploy-checklist.md (user "securedev", /opt/securedev, rootless Docker for the same user).
+[Unit]
+Description=SecureDev backend
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=securedev
+Group=securedev
+WorkingDirectory=/opt/securedev/backend
+EnvironmentFile=/opt/securedev/backend/.env
+Environment=SECUREDEV_ENV=production
+# Rootless Docker of the same user (its socket lives in the user's runtime folder).
+Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
+ExecStart=/usr/bin/java -XX:+ExitOnOutOfMemoryError -jar /opt/securedev/backend/securedev-backend.jar
+Restart=on-failure
+RestartSec=5
+UMask=0027
+
+# Hardening: no privileges, read-only system, writes only to SecureDev's own folders.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/securedev/backend /var/log/securedev /run/user/%U
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

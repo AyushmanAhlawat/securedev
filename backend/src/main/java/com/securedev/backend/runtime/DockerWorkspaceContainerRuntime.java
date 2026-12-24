@@ -51,7 +51,7 @@ import java.util.concurrent.TimeUnit;
 public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntime {
 
     /** Feature C2: the file helper in the workspace image, always run as the workspace user. */
-    static final String FILE_HELPER_PATH = "/usr/local/libexec/securedev-files";
+    public static final String FILE_HELPER_PATH = "/usr/local/libexec/securedev-files";
     private static final String FILE_HELPER_USER = "1000:1000";
 
     /** Feature I4: the only host address a port is ever published on. */
@@ -65,17 +65,72 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
 
     private final DockerClient dockerClient;
     /** Only objects labelled with this installation's id are ever touched. */
+    /** J1: AppArmor / seccomp options added to every container. */
+    private final List<String> confinementOptions;
     private final RuntimeInstanceProperties runtimeInstanceProperties;
+
+    public DockerWorkspaceContainerRuntime(WorkspaceRuntimeProperties workspaceRuntimeProperties,
+                                           RuntimeInstanceProperties runtimeInstanceProperties) {
+        this(workspaceRuntimeProperties, runtimeInstanceProperties, ContainerSecurityProperties.none());
+    }
 
     @Autowired
     public DockerWorkspaceContainerRuntime(WorkspaceRuntimeProperties workspaceRuntimeProperties,
-                                           RuntimeInstanceProperties runtimeInstanceProperties) {
-        this(createDockerClient(workspaceRuntimeProperties.dockerHost()), runtimeInstanceProperties);
+                                           RuntimeInstanceProperties runtimeInstanceProperties,
+                                           ContainerSecurityProperties containerSecurityProperties) {
+        this(createDockerClient(workspaceRuntimeProperties.dockerHost()), runtimeInstanceProperties,
+                containerSecurityProperties);
     }
 
     DockerWorkspaceContainerRuntime(DockerClient dockerClient, RuntimeInstanceProperties runtimeInstanceProperties) {
+        this(dockerClient, runtimeInstanceProperties, ContainerSecurityProperties.none());
+    }
+
+    DockerWorkspaceContainerRuntime(DockerClient dockerClient, RuntimeInstanceProperties runtimeInstanceProperties,
+                                    ContainerSecurityProperties containerSecurityProperties) {
         this.dockerClient = dockerClient;
         this.runtimeInstanceProperties = runtimeInstanceProperties;
+        this.confinementOptions = confinementOptionsOf(containerSecurityProperties);
+    }
+
+    /** J1: "apparmor=…" and "seccomp=<json>" for every container (the seccomp file is read once, at start). */
+    static List<String> confinementOptionsOf(ContainerSecurityProperties properties) {
+        List<String> options = new java.util.ArrayList<>();
+        if (!properties.appArmorProfile().isBlank()) {
+            if (!properties.appArmorProfile().matches("^[A-Za-z0-9._/-]{1,100}$")) {
+                throw new IllegalArgumentException("securedev.runtime.security.app-armor-profile is not a profile name");
+            }
+            options.add("apparmor=" + properties.appArmorProfile());
+        }
+        if (!properties.seccompProfilePath().isBlank()) {
+            try {
+                options.add("seccomp=" + java.nio.file.Files.readString(java.nio.file.Path.of(properties.seccompProfilePath())));
+            } catch (java.io.IOException unreadable) {
+                throw new IllegalStateException("The seccomp profile file could not be read");
+            }
+        }
+        return List.copyOf(options);
+    }
+
+    private List<String> withConfinement(List<String> securityOptions) {
+        List<String> all = new java.util.ArrayList<>(securityOptions);
+        all.addAll(confinementOptions);
+        return all;
+    }
+
+    @Override
+    public DockerHostSecurity dockerHostSecurity() {
+        try {
+            com.github.dockerjava.api.model.Info info = dockerClient.infoCmd().exec();
+            List<String> options = info.getSecurityOptions() == null ? List.of() : info.getSecurityOptions();
+            return new DockerHostSecurity(
+                    options.stream().anyMatch(option -> option.contains("name=rootless")),
+                    options.stream().anyMatch(option -> option.contains("name=seccomp")),
+                    options.stream().anyMatch(option -> option.contains("name=apparmor")),
+                    String.valueOf(info.getOperatingSystem()), String.valueOf(info.getKernelVersion()));
+        } catch (DockerException dockerFailure) {
+            throw failure("read Docker info", dockerFailure);
+        }
     }
 
     /** Lazy: nothing connects until the first call, so the app starts even when Docker is down. */
@@ -115,7 +170,8 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
                     .withHostName("workspace")
                     .withNetworkDisabled(WorkspaceContainerSpecFactoryImpl.NETWORK_MODE_NONE
                             .equals(workspaceContainerSpec.networkMode()))
-                    .withHostConfig(hostConfigOf(workspaceContainerSpec))
+                    .withHostConfig(hostConfigOf(workspaceContainerSpec)
+                            .withSecurityOpts(withConfinement(workspaceContainerSpec.securityOptions())))
                     .exec();
             return createContainerResponse.getId();
         } catch (NotFoundException notFoundException) {
@@ -138,6 +194,7 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
                 .toArray(Capability[]::new);
         return HostConfig.newHostConfig()
                 .withNetworkMode(workspaceContainerSpec.networkMode())
+                .withExtraHosts(workspaceContainerSpec.extraHosts().toArray(String[]::new))
                 .withCapDrop(droppedCapabilities)
                 .withSecurityOpts(workspaceContainerSpec.securityOptions())
                 .withReadonlyRootfs(workspaceContainerSpec.readOnlyRootFilesystem())
@@ -471,7 +528,7 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
         return containerId;
     }
 
-    private static HostConfig hostConfigOf(InfrastructureContainerSpec infrastructureContainerSpec) {
+    private HostConfig hostConfigOf(InfrastructureContainerSpec infrastructureContainerSpec) {
         List<Mount> mounts = infrastructureContainerSpec.mounts().stream()
                 .map(mount -> new Mount()
                         .withType(MountType.BIND)
@@ -485,7 +542,7 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
         return HostConfig.newHostConfig()
                 .withNetworkMode(infrastructureContainerSpec.networkName())
                 .withCapDrop(droppedCapabilities)
-                .withSecurityOpts(infrastructureContainerSpec.securityOptions())
+                .withSecurityOpts(withConfinement(infrastructureContainerSpec.securityOptions()))
                 .withReadonlyRootfs(true)
                 .withTmpFs(infrastructureContainerSpec.tmpfsMounts())
                 .withMounts(mounts)
@@ -604,7 +661,7 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
     }
 
     /** Shares the workspace container's network namespace: no own network, no ports, no hostname. */
-    private static HostConfig hostConfigOf(ServiceContainerSpec serviceContainerSpec) {
+    private HostConfig hostConfigOf(ServiceContainerSpec serviceContainerSpec) {
         List<Mount> mounts = serviceContainerSpec.mounts().stream()
                 .map(mount -> new Mount()
                         .withType(MountType.BIND)
@@ -618,7 +675,7 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
         return HostConfig.newHostConfig()
                 .withNetworkMode(serviceContainerSpec.networkMode())
                 .withCapDrop(droppedCapabilities)
-                .withSecurityOpts(serviceContainerSpec.securityOptions())
+                .withSecurityOpts(withConfinement(serviceContainerSpec.securityOptions()))
                 .withReadonlyRootfs(true)
                 .withTmpFs(serviceContainerSpec.tmpfsMounts())
                 .withMounts(mounts)
@@ -1065,5 +1122,20 @@ public class DockerWorkspaceContainerRuntime implements WorkspaceContainerRuntim
     private static WorkspaceContainerRuntimeException failure(String operation, RuntimeException dockerFailure) {
         LOGGER.warn("Docker call failed: {} ({})", operation, dockerFailure.getClass().getSimpleName());
         return new WorkspaceContainerRuntimeException("Docker call failed: " + operation);
+    }
+
+    @Override
+    public int removeDanglingImages(String labelFilter) {
+        int removed = 0;
+        for (com.github.dockerjava.api.model.Image image : dockerClient.listImagesCmd().withDanglingFilter(true)
+                .withLabelFilter(labelFilter).exec()) {
+            try {
+                dockerClient.removeImageCmd(image.getId()).withForce(false).exec();
+                removed++;
+            } catch (com.github.dockerjava.api.exception.ConflictException | NotFoundException inUseOrGone) {
+                // still used by a (stopped) container, or removed meanwhile
+            }
+        }
+        return removed;
     }
 }

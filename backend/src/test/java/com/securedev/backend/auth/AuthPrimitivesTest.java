@@ -126,11 +126,11 @@ class AuthPrimitivesTest {
     void rateLimiterAllowsTheLimitPerMinuteThen429WithRetryAfter() {
         java.util.concurrent.atomic.AtomicReference<Instant> now =
                 new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-22T12:00:00Z"));
-        AuthRateLimiter authRateLimiter = new AuthRateLimiter(new Clock() {
+        AuthRateLimiter authRateLimiter = new AuthRateLimiter(new com.securedev.backend.sharedstate.InMemorySharedStateStore(new Clock() {
             @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
             @Override public Clock withZone(java.time.ZoneId zone) { return this; }
             @Override public Instant instant() { return now.get(); }
-        });
+        }));
         for (int attempt = 0; attempt < 3; attempt++) {
             authRateLimiter.acquire("login-ip:10.0.0.1", 3);
         }

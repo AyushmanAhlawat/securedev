@@ -39,6 +39,28 @@ docker run -d --name securedev-mailpit --label managed-by=securedev --read-only 
 
 Read the mail at **http://127.0.0.1:8025** (use 127.0.0.1, not localhost, if another Mailpit runs on your Mac).
 
+## 4b. Redis (sessions, rate limits, tickets)
+
+Since J3 the backend keeps sessions, sign-in limits, MFA/terminal/preview tickets and pending default-branch
+updates in Redis, so a backend restart keeps you signed in. Start it once (the same pinned image as the project
+service, a password for the user `securedev`, the default user off, nothing written to disk, local port only):
+```sh
+SECUREDEV_REDIS_PASSWORD="$(openssl rand -base64 30 | tr -d '/+=')"
+printf 'SECUREDEV_REDIS_PASSWORD=%s\nSECUREDEV_REDIS_PORT=6390\n' "$SECUREDEV_REDIS_PASSWORD" >> backend/.env   # never printed
+docker run -d --name securedev-redis --label managed-by=securedev --restart unless-stopped \
+  --user 999:999 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 256m \
+  -p 127.0.0.1:6390:6379 \
+  redis@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669 \
+  redis-server --user default off --user securedev on ">$SECUREDEV_REDIS_PASSWORD" '~*' '&*' +@all -@dangerous +info \
+  --save '' --appendonly no --maxmemory 200mb --maxmemory-policy volatile-ttl
+unset SECUREDEV_REDIS_PASSWORD
+```
+`--user 999:999`: the image's entrypoint would otherwise start as root and switch users, which `--cap-drop ALL`
+forbids (`setpriv: setresuid failed`, exit 127, restart loop). Port 6390, not 6379: a Mac often already has a Redis on 6379 (Homebrew, other projects), and SecureDev must never
+put its sessions into a Redis without a password. Every key starts with `sd:<instance id>:` and expires. Without Redis, every request that needs a session or a limit
+fails (500);
+`SECUREDEV_STATE_STORE=memory` in `backend/.env` runs without it (one process, all of it lost on restart).
+
 ## 5. The GitHub App
 
 On github.com → your avatar → **Settings → Developer settings → GitHub Apps → New GitHub App**:

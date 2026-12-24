@@ -21,11 +21,11 @@ class PreviewAccessStoreImplTest {
 
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-21T10:00:00Z"));
     private final PreviewAccessStoreImpl previewAccessStore = new PreviewAccessStoreImpl(TestPreviewProperties.defaults(),
-            new Clock() {
+            new com.securedev.backend.sharedstate.InMemorySharedStateStore(new Clock() {
                 @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
                 @Override public Clock withZone(java.time.ZoneId zone) { return this; }
                 @Override public Instant instant() { return now.get(); }
-            });
+            }));
 
     @Test
     void aTicketWorksOnceAndOnlyWithin30Seconds() {

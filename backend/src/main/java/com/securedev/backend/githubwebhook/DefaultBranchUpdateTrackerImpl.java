@@ -1,18 +1,18 @@
 package com.securedev.backend.githubwebhook;
 
 import com.securedev.backend.git.RepositoryMirrorService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.securedev.backend.sharedstate.SharedStateStore;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
+/**
+ * J3: each pending update is its own key in the shared store ("dbu:&lt;project&gt;:&lt;n&gt;", TTL one hour) with a
+ * per-project sequence ("dbu-seq:&lt;project&gt;"); only the newest 100 are looked at. Taking one is a GETDEL, so of
+ * several instances refreshing the same mirror exactly one publishes it, and a restart forgets nothing.
+ */
 @Component
 public class DefaultBranchUpdateTrackerImpl implements DefaultBranchUpdateTracker {
 
@@ -20,74 +20,55 @@ public class DefaultBranchUpdateTrackerImpl implements DefaultBranchUpdateTracke
     private static final int MAX_PENDING_UPDATES_PER_PROJECT = 100;
 
     private final RepositoryMirrorService repositoryMirrorService;
-    private final Clock clock;
-    /** Guarded by "this"; per project, oldest first. */
-    private final Map<Long, List<PendingUpdate>> pendingUpdatesByProject = new LinkedHashMap<>();
+    private final SharedStateStore sharedStateStore;
 
-    @Autowired
-    public DefaultBranchUpdateTrackerImpl(RepositoryMirrorService repositoryMirrorService) {
-        this(repositoryMirrorService, Clock.systemUTC());
-    }
-
-    DefaultBranchUpdateTrackerImpl(RepositoryMirrorService repositoryMirrorService, Clock clock) {
+    public DefaultBranchUpdateTrackerImpl(RepositoryMirrorService repositoryMirrorService, SharedStateStore sharedStateStore) {
         this.repositoryMirrorService = repositoryMirrorService;
-        this.clock = clock;
+        this.sharedStateStore = sharedStateStore;
     }
 
     @Override
-    public synchronized void rememberPendingUpdate(DefaultBranchUpdatedEvent pendingUpdate) {
-        List<PendingUpdate> projectUpdates = pendingUpdatesByProject
-                .computeIfAbsent(pendingUpdate.sharedProjectId(), projectId -> new ArrayList<>());
-        if (projectUpdates.size() >= MAX_PENDING_UPDATES_PER_PROJECT) {
-            projectUpdates.removeFirst();
-        }
-        projectUpdates.add(new PendingUpdate(pendingUpdate, clock.instant()));
+    public void rememberPendingUpdate(DefaultBranchUpdatedEvent pendingUpdate) {
+        long slot = sharedStateStore.incrementAndExtend("dbu-seq:" + pendingUpdate.sharedProjectId(), PENDING_UPDATE_LIFETIME);
+        sharedStateStore.put("dbu:" + pendingUpdate.sharedProjectId() + ":" + slot, String.join("|",
+                pendingUpdate.beforeSha(), pendingUpdate.afterSha(), pendingUpdate.deliveryId(),
+                pendingUpdate.defaultBranchName()), PENDING_UPDATE_LIFETIME);
     }
 
-    /** git runs outside the lock: only the list handling is synchronized. */
+    /** Oldest first; git runs before each take, and only the instance whose GETDEL succeeds keeps the update. */
     @Override
     public List<DefaultBranchUpdatedEvent> takeUpdatesNowInMirror(Long sharedProjectId) {
-        List<PendingUpdate> candidates = snapshotWithoutExpired(sharedProjectId);
         List<DefaultBranchUpdatedEvent> updatesInMirror = new ArrayList<>();
-        for (PendingUpdate candidate : candidates) {
-            if (repositoryMirrorService.containsCommit(sharedProjectId, candidate.update().afterSha())) {
-                updatesInMirror.add(candidate.update());
+        for (long slot : slotsOf(sharedProjectId)) {
+            String key = "dbu:" + sharedProjectId + ":" + slot;
+            Optional<DefaultBranchUpdatedEvent> candidate = sharedStateStore.get(key).map(stored -> parse(sharedProjectId, stored));
+            if (candidate.isPresent() && repositoryMirrorService.containsCommit(sharedProjectId, candidate.get().afterSha())
+                    && sharedStateStore.take(key).isPresent()) {
+                updatesInMirror.add(candidate.get());
             }
         }
-        removeTaken(sharedProjectId, updatesInMirror);
         return updatesInMirror;
     }
 
     @Override
-    public synchronized void forgetPendingUpdates(Long sharedProjectId) {
-        pendingUpdatesByProject.remove(sharedProjectId);
-    }
-
-    private synchronized List<PendingUpdate> snapshotWithoutExpired(Long sharedProjectId) {
-        List<PendingUpdate> projectUpdates = pendingUpdatesByProject.get(sharedProjectId);
-        if (projectUpdates == null) {
-            return List.of();
-        }
-        Instant expiredBefore = clock.instant().minus(PENDING_UPDATE_LIFETIME);
-        projectUpdates.removeIf(pendingUpdate -> pendingUpdate.rememberedAt().isBefore(expiredBefore));
-        return List.copyOf(projectUpdates);
-    }
-
-    private synchronized void removeTaken(Long sharedProjectId, List<DefaultBranchUpdatedEvent> takenUpdates) {
-        List<PendingUpdate> projectUpdates = pendingUpdatesByProject.get(sharedProjectId);
-        if (projectUpdates == null) {
-            return;
-        }
-        for (Iterator<PendingUpdate> iterator = projectUpdates.iterator(); iterator.hasNext(); ) {
-            if (takenUpdates.contains(iterator.next().update())) {
-                iterator.remove();
-            }
-        }
-        if (projectUpdates.isEmpty()) {
-            pendingUpdatesByProject.remove(sharedProjectId);
+    public void forgetPendingUpdates(Long sharedProjectId) {
+        for (long slot : slotsOf(sharedProjectId)) {
+            sharedStateStore.delete("dbu:" + sharedProjectId + ":" + slot);
         }
     }
 
-    private record PendingUpdate(DefaultBranchUpdatedEvent update, Instant rememberedAt) {
+    private List<Long> slotsOf(Long sharedProjectId) {
+        long newest = sharedStateStore.get("dbu-seq:" + sharedProjectId).map(Long::parseLong).orElse(0L);
+        List<Long> slots = new ArrayList<>();
+        for (long slot = Math.max(1, newest - MAX_PENDING_UPDATES_PER_PROJECT + 1); slot <= newest; slot++) {
+            slots.add(slot);
+        }
+        return slots;
+    }
+
+    /** before|after|delivery|branch (the branch name last: it may contain "|"). */
+    private static DefaultBranchUpdatedEvent parse(Long sharedProjectId, String stored) {
+        String[] fields = stored.split("\\|", 4);
+        return new DefaultBranchUpdatedEvent(sharedProjectId, fields[0], fields[1], fields[2], fields[3]);
     }
 }

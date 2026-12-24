@@ -1,0 +1,53 @@
+# J2: SecureDev's TLS reverse proxy (Caddy 2). The backend listens on 127.0.0.1 only (8080 app, 8081 previews).
+# Replace app.example.com / example-preview.net with your domains; docs/deploy-checklist.md section 2.
+# The preview domain MUST be a different registrable domain from the app's (SecureDev refuses to start otherwise).
+{
+	email ops@example.com
+	# Wildcard certificate for the previews: DNS challenge. Needs a Caddy build with your DNS provider's module
+	# (xcaddy build --with github.com/caddy-dns/cloudflare); the API token comes from the environment.
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+}
+
+(securedev_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), display-capture=(), interest-cohort=()"
+		-Server
+	}
+}
+
+app.example.com {
+	import securedev_headers
+	encode zstd gzip
+
+	# API and the terminal WebSocket: to the backend. Caddy sets X-Forwarded-For/-Proto (the backend trusts them
+	# only from 127.0.0.1/::1) and passes WebSocket upgrades through.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up -X-Forwarded-Host
+		}
+	}
+
+	# The built frontend (frontend/dist). No inline scripts; Monaco/xterm workers are files from 'self';
+	# Monaco and Tailwind set inline styles; fonts from Google Fonts (until they are self-hosted: J follow-up).
+	handle {
+		root * /opt/securedev/frontend/dist
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-store"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Previews: every <previewId>.example-preview.net, its own site (own registrable domain, wildcard certificate).
+# The preview listener sets its own CSP/frame headers per preview; only HSTS and nosniff are added here.
+*.example-preview.net {
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	reverse_proxy 127.0.0.1:8081
+}
+
+# Plain HTTP: Caddy redirects every http:// request to https:// by itself (automatic HTTPS).

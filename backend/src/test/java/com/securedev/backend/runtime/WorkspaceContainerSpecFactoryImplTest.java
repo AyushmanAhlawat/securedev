@@ -186,6 +186,47 @@ class WorkspaceContainerSpecFactoryImplTest {
     }
 
     @Test
+    void aStartupProbeIsLockedDownAndMountsOnlyItsFolderInsideTheRoot() throws IOException {
+        Path probeFolder = Files.createDirectories(workspaceRoot.resolve(".securedev-probe-1"));
+        WorkspaceContainerSpec probe = workspaceContainerSpecFactory.createProbeContainerSpec("securedev-base:1", "1000:1000",
+                workspaceRoot, probeFolder, List.of("sh", "-c", "true"));
+        assertEquals("none", probe.networkMode());
+        assertEquals(List.of("ALL"), probe.droppedCapabilities());
+        assertTrue(probe.readOnlyRootFilesystem());
+        assertEquals(1, probe.mounts().size());
+        assertEquals("/workspace", probe.mounts().getFirst().containerPath());
+        assertEquals("startup-probe", probe.labels().get("securedev.kind"));
+        assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory.createProbeContainerSpec(
+                "securedev-base:1", "0:0", workspaceRoot, probeFolder, List.of("true")), "never root");
+        assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory.createProbeContainerSpec(
+                "securedev-base:1", "1000:1000", workspaceRoot, workspaceRoot, List.of("true")), "strictly inside the root");
+        assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory.createProbeContainerSpec(
+                "securedev-base:1", "1000:1000", workspaceRoot, gitStoreRoot, List.of("true")), "never git data");
+    }
+
+    @Test
+    void theRestrictedInstallerUsesOnlyItsNetworkAndValidHostEntries() throws IOException {
+        Path stagingDirectory = Files.createDirectories(toolchainStoreRoot.resolve(".staging-linux-arm64").resolve("run-3"));
+        WorkspaceContainerSpec restricted = workspaceContainerSpecFactory.createInstallerContainerSpec(new InstallerContainerRequest(
+                "securedev-base:1", List.of("install", "node@22.24.0"), stagingDirectory, false, "securedev-installer-egress-local",
+                List.of("nodejs.org:10.210.4.2", "github.com:10.210.4.2")));
+        assertEquals("securedev-installer-egress-local", restricted.networkMode());
+        assertEquals(List.of("nodejs.org:10.210.4.2", "github.com:10.210.4.2"), restricted.extraHosts());
+        assertEquals("bridge", workspaceContainerSpecFactory.createInstallerContainerSpec(new InstallerContainerRequest(
+                "securedev-base:1", List.of("install", "node@22.24.0"), stagingDirectory)).networkMode());
+        for (String network : List.of("bridge", "host", "securedev-egress", "securedev-ws-x", "securedev-installer-egress")) {
+            assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory.createInstallerContainerSpec(
+                    new InstallerContainerRequest("securedev-base:1", List.of("install", "node@22.24.0"), stagingDirectory, false,
+                            network, List.of())), network);
+        }
+        for (String entry : List.of("nodejs.org", "nodejs.org:host-gateway", "x y:10.0.0.1", "nodejs.org:999.1.1.1")) {
+            assertThrows(WorkspaceContainerSpecRefusedException.class, () -> workspaceContainerSpecFactory.createInstallerContainerSpec(
+                    new InstallerContainerRequest("securedev-base:1", List.of("install", "node@22.24.0"), stagingDirectory, false,
+                            "securedev-installer-egress-local", List.of(entry))), entry);
+        }
+    }
+
+    @Test
     void aLockedInstallRunsInItsLockFolderInMisesLockedMode() throws IOException {
         Path stagingDirectory = Files.createDirectories(toolchainStoreRoot.resolve(".staging-linux-arm64").resolve("run-2"));
         WorkspaceContainerSpec spec = workspaceContainerSpecFactory.createInstallerContainerSpec(

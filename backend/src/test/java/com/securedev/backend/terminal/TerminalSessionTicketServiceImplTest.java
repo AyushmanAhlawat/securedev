@@ -5,7 +5,6 @@ import com.securedev.backend.terminal.dto.TerminalSessionTicketResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
@@ -35,13 +34,24 @@ class TerminalSessionTicketServiceImplTest {
     private final WorkspaceContainerService workspaceContainerService = mock(WorkspaceContainerService.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-19T10:00:00Z"));
     private TerminalSessionTicketService terminalSessionTicketService;
+    /** What the service writes to the shared store (key → value). */
+    private final Map<String, String> written = new java.util.LinkedHashMap<>();
+    private final com.securedev.backend.sharedstate.InMemorySharedStateStore sharedStateStore =
+            new com.securedev.backend.sharedstate.InMemorySharedStateStore(clock) {
+                @Override
+                public void put(String key, String value, Duration timeToLive) {
+                    written.put(key, value);
+                    super.put(key, value, timeToLive);
+                }
+            };
 
     @BeforeEach
     void setUp() {
         when(workspaceContainerService.ensureTerminalContainerRunning(USER_ACCOUNT_ID, WORKSPACE_ID))
                 .thenReturn(new RunningWorkspaceContainer(WORKSPACE_ID, "container-1", 2L));
         terminalSessionTicketService = new TerminalSessionTicketServiceImpl(workspaceContainerService,
-                new TerminalProperties(List.of(), Duration.ofSeconds(30), 65536, Duration.ofMinutes(30)), clock, TestCompanies.fixedContext(companyId));
+                new TerminalProperties(List.of(), Duration.ofSeconds(30), 65536, Duration.ofMinutes(30)), TestCompanies.fixedContext(companyId),
+                sharedStateStore);
     }
 
     @Test
@@ -63,14 +73,12 @@ class TerminalSessionTicketServiceImplTest {
         String secondTicket = terminalSessionTicketService.issueTerminalSessionTicket(USER_ACCOUNT_ID, WORKSPACE_ID).ticket();
 
         assertFalse(firstTicket.equals(secondTicket));
-        Map<?, ?> outstandingTickets = (Map<?, ?>) ReflectionTestUtils.getField(
-                terminalSessionTicketService, "outstandingTicketsByHash");
-        assertEquals(2, outstandingTickets.size());
-        outstandingTickets.keySet().forEach(key -> {
-            assertTrue(key.toString().matches("[0-9a-f]{64}"), "SHA-256 hex only");
-            assertFalse(key.equals(firstTicket) || key.equals(secondTicket));
+        assertEquals(2, written.size());
+        written.keySet().forEach(key -> {
+            assertTrue(key.matches("term-ticket:[0-9a-f]{64}"), "SHA-256 hex only");
+            assertFalse(key.contains(firstTicket) || key.contains(secondTicket));
         });
-        assertFalse(outstandingTickets.values().toString().contains(firstTicket));
+        assertFalse(written.values().toString().contains(firstTicket) || written.values().toString().contains(secondTicket));
     }
 
     @Test
