@@ -1,7 +1,7 @@
 # Browser session (fix/browser-session)
 
 One pass, top to bottom. Each line: **do** → **you should see**. Reply with the line ids and "ok" or what you saw.
-Windows: **A** owner (test3@gmail.com, Demo Company 1) · **B** private window, develop1@democompany.com (folder
+Windows: **A** owner (<owner email>, Demo Company 1) · **B** private window, <member email> (folder
 `src`) · **C** your normal profile (DM Infotech). Mailpit: http://127.0.0.1:8025 (a tab in A).
 
 Already checked by me (server side, live): session works; owner's workspace, changes, sync with the mirror,
@@ -72,7 +72,7 @@ watermark text said "null" for them).
 - B25 Profile → Unlink GitHub with a current authenticator code → bell "Your GitHub account was unlinked"; the
   workspace's Changes panel now shows the "link your GitHub account" hint, branch/commit/push are off.
 
-## 6. A — O2 sign-in checks with the admin account (ayushman1898@gmail.com)
+## 6. A — O2 sign-in checks with the admin account (<owner email>)
 - A12 Sign out; sign in as the admin → Profile → New recovery codes with a current authenticator code → new codes
   shown (copy one); the same authenticator code a second time → refused.
 - A13 Sign out; sign in with a wrong authenticator code → refused.

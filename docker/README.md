@@ -26,7 +26,10 @@ distribution, and the wrapper downloads from services.gradle.org). To move to ne
 
 ## Build
 
-From the `securedev/` folder (the build context is only the image's own folder):
+`scripts/build-images.sh` runs the steps below for all six images in the right order. It builds only the missing
+images unless you pass `--force`, records the base's client label, and runs the offline check on each one: non-root,
+no setuid/setgid files, no git/ssh/sudo, and no curl/wget in the workspace images. To build one image by hand, from
+the `securedev/` folder (the build context is only the image's own folder):
 
 ```sh
 docker build -t securedev-base:1 --label securedev.image=base docker/base

@@ -24,6 +24,7 @@ node_modules/
 .idea/
 *.iml
 *.log
+/logs/
 .DS_Store
 .claude/settings.local.json
 backend/target*/
