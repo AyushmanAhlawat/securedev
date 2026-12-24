@@ -195,12 +195,14 @@ public class PackageProxyServiceImpl implements PackageProxyService {
         Path gatewayStorage = createStorageFolder(GATEWAY_STORAGE_FOLDER);
         Files.createDirectories(gatewayStorage.resolve("logs"));
         Files.createDirectories(gatewayStorage.resolve("crates"));
+        Files.createDirectories(gatewayStorage.resolve("maven"));
         return new InfrastructureContainerRequest(role, packageProxyProperties.gatewayImage(),
                 GATEWAY_CONTAINER_USER,
                 List.of("GATEWAY_REQUESTS_PER_SECOND=" + packageProxyProperties.requestsPerSecond(),
                         "GATEWAY_REQUEST_BURST=" + packageProxyProperties.requestBurst(),
                         "GATEWAY_CONNECTIONS_PER_SOURCE=" + packageProxyProperties.connectionsPerSource(),
-                        "GATEWAY_CRATES_CACHE_MAX_SIZE=" + packageProxyProperties.cratesCacheMaxSize()),
+                        "GATEWAY_CRATES_CACHE_MAX_SIZE=" + packageProxyProperties.cratesCacheMaxSize(),
+                        "GATEWAY_MAVEN_CACHE_MAX_SIZE=" + packageProxyProperties.mavenCacheMaxSize()),
                 storageRootDirectory, gatewayStorage, GATEWAY_STORAGE_CONTAINER_PATH,
                 PackageNetworkNames.PACKAGES_BACKEND_NETWORK, List.of(), packageProxyProperties.gatewayCpuLimit(),
                 packageProxyProperties.gatewayMemoryBytes(), packageProxyProperties.pidsLimit(),

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * known token formats, private keys, cloud credentials, credentials in URLs for non-local hosts, and long random
  * strings. Never logs or returns the value itself.
  */
-final class DevEnvValues {
+public final class DevEnvValues {
 
     static final String SECRET_HINT = "looks like a real secret; use a dev-only value (e.g. a local password like \"dev\")";
 
@@ -37,7 +37,7 @@ final class DevEnvValues {
     }
 
     /** @return a reason when the value must be refused, else empty */
-    static Optional<String> refusalReason(String value) {
+    public static Optional<String> refusalReason(String value) {
         for (Pattern knownSecretFormat : KNOWN_SECRET_FORMATS) {
             if (knownSecretFormat.matcher(value).find()) {
                 return Optional.of(SECRET_HINT);

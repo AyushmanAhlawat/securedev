@@ -28,7 +28,7 @@ public class EditorStateServiceImpl implements EditorStateService {
     static final int MAX_COLUMN = 100_000;
     static final int MAX_SCROLL = 1_000_000_000;
     static final Set<String> SIDEBARS = Set.of("files", "changes");
-    static final Set<String> BOTTOM_TABS = Set.of("terminal", "services", "setup", "preview", "packages");
+    static final Set<String> BOTTOM_TABS = Set.of("terminal", "services", "setup", "preview", "packages", "tests");
     static final String INVALID_VIEW_STATE_MESSAGE = "Invalid view state";
     private static final WorkspaceViewStateDto EMPTY = new WorkspaceViewStateDto(List.of(), null, null);
 

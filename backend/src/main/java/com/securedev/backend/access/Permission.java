@@ -22,7 +22,9 @@ public enum Permission {
     PROJECT_SERVICES_CONFIRM("project.services.confirm", Scope.PROJECT, "Confirm a project's services"),
     PROJECT_PREVIEW_MANAGE("project.preview.manage", Scope.PROJECT, "Switch app previews on or off"),
     PROJECT_CODE_WRITE("project.code.write", Scope.PROJECT,
-            "Change code: save files, terminal, commit, push, pull requests, previews, setup");
+            "Change code: save files, terminal, commit, push, pull requests, previews, setup"),
+    PROJECT_TESTS_BYPASS("project.tests.bypass", Scope.PROJECT,
+            "Push or open a pull request without passing tests (with a reason; owners are told)");
 
     public enum Scope { COMPANY, PROJECT }
 

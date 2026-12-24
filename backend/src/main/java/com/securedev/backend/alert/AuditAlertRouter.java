@@ -75,6 +75,15 @@ public class AuditAlertRouter {
             case WORKSPACE_SETUP_FAILED -> toSubject(event, AlertType.SETUP_FAILED,
                     "Setup failed in your " + projectName(companyId, projectId) + " workspace",
                     "Open the workspace to see the setup log.", AlertLinks.workspace(projectId));
+            // The runner is also the actor (their own activity), and still wants to know: they may have left the page.
+            case TEST_RUN_FAILED -> raise(event, AlertType.TEST_FAILED,
+                    "Tests failed in your " + projectName(companyId, projectId) + " workspace",
+                    "Open the workspace's Tests tab to see the log.", AlertLinks.workspace(projectId),
+                    event.subjectUserAccountId() == null ? Set.of() : Set.of(event.subjectUserAccountId()));
+            case TEST_GATE_BYPASSED -> raise(event, AlertType.TEST_GATE_BYPASSED,
+                    "Tests were skipped for code leaving " + projectName(companyId, projectId), event.auditTargetDescription(),
+                    AlertLinks.projectSection(projectId, AlertLinks.TESTS_SECTION),
+                    without(alertService.projectHoldersOf(companyId, projectId, Permission.PROJECT_SETTINGS_MANAGE), event));
             case INVITE_ACCEPTED -> toHolders(event, AlertType.INVITE_ACCEPTED,
                     nameOf(companyId, event.actorUserAccountId()) + " accepted their invite", null, AlertLinks.MEMBERS,
                     Permission.MEMBERS_MANAGE, Permission.MEMBERS_INVITE);

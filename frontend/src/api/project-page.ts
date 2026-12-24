@@ -47,6 +47,30 @@ export type AntiLeakSettings = {
 
 export type AntiLeakChange = Pick<AntiLeakSettings, "copyLineLimit" | "watermarkEnabled" | "bulkReadDetectionEnabled" | "bulkReadThreshold">;
 
+/** Feature T: a test definition (the confirmed one has a version; a refused proposal has problems). */
+export type TestDefinitionView = {
+  commands: string[];
+  folder: string | null;
+  timeoutMinutes: number;
+  version: number | null;
+  source: "REPOSITORY" | "DETECTED" | "MANUAL" | string;
+  confirmedAt: string | null;
+  updatedAt: string | null;
+  problems: string[] | null;
+};
+
+/** gateMode is what applies now; gateModeSetting is the choice (null: REQUIRED once a definition is confirmed). */
+export type ProjectTests = {
+  confirmed: TestDefinitionView | null;
+  proposed: TestDefinitionView | null;
+  gateMode: "OFF" | "WARN" | "REQUIRED" | string;
+  gateModeSetting: string | null;
+  canManage: boolean;
+  canBypass: boolean;
+};
+
+export type TestDefinitionInput = { commands: string[]; folder?: string; timeoutMinutes: number };
+
 export type AuditEvent = { auditEventId: number; auditEventType: string; actorUserAccountId: number | null; auditTargetDescription: string | null; occurredAt: string };
 
 const base = (projectId: number) => `/api/v1/projects/${projectId}`;
@@ -73,6 +97,9 @@ export const projectPageApi = {
   postAnnouncement: (projectId: number, announcement: { title: string; body: string; category: string }) =>
     api.post<Announcement>(`${base(projectId)}/announcements`, announcement),
   deleteAnnouncement: (projectId: number, id: number) => api.delete<void>(`${base(projectId)}/announcements/${id}`),
+  tests: (projectId: number, signal?: AbortSignal) => api.get<ProjectTests>(`${base(projectId)}/tests`, signal),
+  confirmTests: (projectId: number, definition: TestDefinitionInput) => api.put<ProjectTests>(`${base(projectId)}/tests`, definition),
+  changeTestGateMode: (projectId: number, mode: string) => api.put<ProjectTests>(`${base(projectId)}/tests/gate-mode`, { mode }),
   antiLeak: (projectId: number, signal?: AbortSignal) => api.get<AntiLeakSettings>(`${base(projectId)}/anti-leak-settings`, signal),
   saveAntiLeak: (projectId: number, change: AntiLeakChange) => api.put<AntiLeakSettings>(`${base(projectId)}/anti-leak-settings`, change),
   auditEvents: (projectId: number, signal?: AbortSignal) => api.get<AuditEvent[]>(`${base(projectId)}/audit-events?limit=50`, signal),

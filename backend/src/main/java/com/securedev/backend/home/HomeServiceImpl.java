@@ -26,6 +26,7 @@ import com.securedev.backend.terminal.WorkspaceContainer;
 import com.securedev.backend.terminal.WorkspaceContainerRepository;
 import com.securedev.backend.terminal.WorkspaceContainerState;
 import com.securedev.backend.user.CurrentUserProvider;
+import com.securedev.backend.testgate.WorkspaceTestRunService;
 import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountRepository;
 import com.securedev.backend.user.UserAccountStatus;
@@ -60,7 +61,7 @@ public class HomeServiceImpl implements HomeService {
     private static final Logger LOGGER = LoggerFactory.getLogger(HomeServiceImpl.class);
     static final Set<AuditEventType> ACTIVITY_TYPES = EnumSet.of(AuditEventType.WORKSPACE_OPENED,
             AuditEventType.COMMIT_CREATED, AuditEventType.BRANCH_PUSHED, AuditEventType.PULL_REQUEST_OPENED,
-            AuditEventType.WORKSPACE_SETUP_RERUN_REQUESTED);
+            AuditEventType.WORKSPACE_SETUP_RERUN_REQUESTED, AuditEventType.TEST_RUN_PASSED, AuditEventType.TEST_RUN_FAILED);
     static final int ACTIVITY_ROWS = 15;
     static final int UPDATE_ROWS = 10;
     /** Commits behind is a local git read per workspace; Home asks for at most this many. */
@@ -74,6 +75,7 @@ public class HomeServiceImpl implements HomeService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceContainerRepository workspaceContainerRepository;
     private final WorkspaceSyncService workspaceSyncService;
+    private final WorkspaceTestRunService workspaceTestRunService;
     private final UserNotificationFeedService userNotificationFeedService;
     private final AlertService alertService;
     private final AuditEventRepository auditEventRepository;
@@ -87,6 +89,7 @@ public class HomeServiceImpl implements HomeService {
                            ProjectMemberRepository projectMemberRepository, WorkspaceRepository workspaceRepository,
                            WorkspaceContainerRepository workspaceContainerRepository,
                            WorkspaceSyncService workspaceSyncService,
+                           WorkspaceTestRunService workspaceTestRunService,
                            UserNotificationFeedService userNotificationFeedService, AlertService alertService,
                            AuditEventRepository auditEventRepository, UserAccountRepository userAccountRepository,
                            InviteRepository inviteRepository, GithubInstallationRepository githubInstallationRepository) {
@@ -98,6 +101,7 @@ public class HomeServiceImpl implements HomeService {
         this.workspaceRepository = workspaceRepository;
         this.workspaceContainerRepository = workspaceContainerRepository;
         this.workspaceSyncService = workspaceSyncService;
+        this.workspaceTestRunService = workspaceTestRunService;
         this.userNotificationFeedService = userNotificationFeedService;
         this.alertService = alertService;
         this.auditEventRepository = auditEventRepository;
@@ -180,6 +184,8 @@ public class HomeServiceImpl implements HomeService {
                 grant == null ? null : grant.sharedFolderPath(),
                 grant != null && !grant.canWriteCode(),
                 workspace == null ? null : workspace.getWorkspaceId(), workspaceStatusOf(workspace), commitsBehind,
+                workspace == null ? null : workspaceTestRunService.latestRunState(workspace.getWorkspaceId())
+                        .map(Enum::name).orElse(null),
                 unreadByProject.getOrDefault(projectId, 0L),
                 canManageAccess ? (long) projectMemberRepository.findAllMembersOfProject(me.getCompanyId(), projectId).size() : null,
                 canManageAccess);

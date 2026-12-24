@@ -30,9 +30,13 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
     static final String WORKSPACE_NETWORK_PREFIX = "securedev-";
     /** Feature I2: every package manager talks to the gateway only (plain HTTP inside the workspace network). */
     static final String PACKAGE_GATEWAY_NPM_REGISTRY = "http://packages/npm/";
+    /** T-G1: Maven Central through the gateway (the store's Maven has it in its settings; the wrapper reads this). */
+    static final String PACKAGE_GATEWAY_MAVEN_REPOSITORY = "http://packages/maven2";
     /** Installer only: mise must download toolchains. */
     static final String NETWORK_MODE_BRIDGE = "bridge";
     static final String INSTALLER_STORE_CONTAINER_PATH = "/store";
+    /** T-G1: the locked install's config folder inside the staging folder (written by the backend). */
+    static final String INSTALLER_LOCK_CONTAINER_PATH = INSTALLER_STORE_CONTAINER_PATH + "/.lock";
     static final String DROP_ALL_CAPABILITIES = "ALL";
     static final String NO_NEW_PRIVILEGES = "no-new-privileges:true";
 
@@ -162,14 +166,24 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
             mounts.add(new WorkspaceContainerMount(storeHostPath, INSTALLER_STORE_CONTAINER_PATH, false));
             miseDataDirectory = INSTALLER_STORE_CONTAINER_PATH;
         }
+        boolean locked = installerContainerRequest.lockedInstall();
+        if (locked && installerContainerRequest.storeDirectoryPath() == null) {
+            throw new WorkspaceContainerSpecRefusedException("A locked install needs its staging folder");
+        }
+        List<String> environment = new ArrayList<>(installerEnvironmentOf(miseDataDirectory));
+        if (locked) {
+            environment.add("MISE_LOCKED=1");
+            environment.add("MISE_TRUSTED_CONFIG_PATHS=" + INSTALLER_LOCK_CONTAINER_PATH);
+        }
         return new WorkspaceContainerSpec(
                 CONTAINER_NAME_PREFIX + "installer-" + UUID.randomUUID().toString().substring(0, 8),
                 installerContainerRequest.imageName(),
                 null,
                 CONTAINER_USER,
-                "/tmp", // empty: mise finds no project config here or above
+                // empty: mise finds no project config here or above (locked: only the lock folder's own config)
+                locked ? INSTALLER_LOCK_CONTAINER_PATH : "/tmp",
                 miseCommand,
-                installerEnvironmentOf(miseDataDirectory),
+                List.copyOf(environment),
                 Map.of(WorkspaceContainerLabels.MANAGED_BY, WorkspaceContainerLabels.MANAGED_BY_VALUE,
                         WorkspaceContainerLabels.KIND, WorkspaceContainerLabels.KIND_TOOLCHAIN_INSTALLER),
                 mounts,
@@ -338,12 +352,24 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
                 "CARGO_HOME=" + CACHE_CONTAINER_PATH + "/cargo",
                 // Build output stays in the private cache, never in the shared work tree.
                 "CARGO_TARGET_DIR=" + CACHE_CONTAINER_PATH + "/cargo-target",
+                // T-G1: ./mvnw fetches Maven itself from here (the gateway), never from the internet.
+                "MVNW_REPOURL=" + PACKAGE_GATEWAY_MAVEN_REPOSITORY,
                 "PATH=" + String.join(":", pathEntries),
                 // mise is in the image only for the installer: here it must never fetch or install anything.
                 "MISE_OFFLINE=1",
                 "MISE_NOT_FOUND_AUTO_INSTALL=false"));
         environment.addAll(MISE_QUIET_ENVIRONMENT);
+        javaHomeOf(toolchainBinDirectories).ifPresent(javaHome -> environment.add("JAVA_HOME=" + javaHome));
         return List.copyOf(environment);
+    }
+
+    /** T-G1: the confirmed JDK's folder (its bin folder's parent), if the project has one. */
+    private static java.util.Optional<String> javaHomeOf(List<String> toolchainBinDirectories) {
+        return toolchainBinDirectories.stream()
+                .filter(binDirectory -> binDirectory.startsWith(TOOLCHAIN_STORE_CONTAINER_PATH + "/java/")
+                        && binDirectory.endsWith("/bin"))
+                .map(binDirectory -> binDirectory.substring(0, binDirectory.length() - "/bin".length()))
+                .findFirst();
     }
 
     /**

@@ -83,8 +83,7 @@ public class WorkspaceSyncServiceImpl implements WorkspaceSyncService {
     public WorkspaceUpdateResponse updateFromDefaultBranch(Long actingUserAccountId, String workspaceId) {
         WorkspaceSyncTarget syncTarget = requireSyncTarget(actingUserAccountId, workspaceId);
         UserAccount actingUserAccount = userAccountService.getUserAccountById(companyContext.requireCompanyId(), actingUserAccountId);
-        GitCommitAuthor commitAuthor = GitCommitAuthor.ofGithubUser(actingUserAccount.getGithubLogin(),
-                actingUserAccount.getGithubUserId());
+        GitCommitAuthor commitAuthor = GithubCommitIdentity.requireOf(actingUserAccount);
         WorkspaceGitLocation workspaceGitLocation = syncTarget.workspaceGitLocation();
 
         // The same lock as commit, push and the build-files sync: nothing else runs git here meanwhile.

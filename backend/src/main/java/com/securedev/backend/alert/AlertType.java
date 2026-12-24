@@ -9,6 +9,8 @@ public enum AlertType {
     ACCESS_CHANGED(AlertSeverity.INFO),
     DEFAULT_BRANCH_UPDATED(AlertSeverity.INFO),
     SETUP_FAILED(AlertSeverity.WARNING),
+    TEST_FAILED(AlertSeverity.WARNING),
+    TEST_GATE_BYPASSED(AlertSeverity.WARNING),
     SERVICE_FAILED(AlertSeverity.WARNING),
     PREVIEW_DISABLED(AlertSeverity.INFO),
     PREVIEW_ENABLED(AlertSeverity.INFO),

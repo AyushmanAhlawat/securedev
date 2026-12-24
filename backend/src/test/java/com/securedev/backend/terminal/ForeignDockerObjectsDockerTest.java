@@ -166,7 +166,7 @@ class ForeignDockerObjectsDockerTest {
     private static WorkspaceContainerService containerServiceFor(WorkspaceContainerRuntime runtime,
                                                                  WorkspaceService workspaceService) {
         PackageProxyProperties packageProxyProperties = new PackageProxyProperties(true, "g", "n", "itest-package-store",
-                1.0, 1L, 1.0, 1L, 1, 50, 300, 128, "1g", Duration.ofDays(30), Duration.ofSeconds(30));
+                1.0, 1L, 1.0, 1L, 1, 50, 300, 128, "1g", "1g", Duration.ofDays(30), Duration.ofSeconds(30));
         return new WorkspaceContainerServiceImpl(workspaceService, mock(ProjectToolchainService.class),
                 mock(WorkspaceContainerRepository.class), new WorkspaceContainerSpecFactoryImpl(workspaceRuntimeProperties(), TestCompanies.runtimeFolders(workspaceRuntimeProperties())),
                 runtime, mock(AuditService.class),

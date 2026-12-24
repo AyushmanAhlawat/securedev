@@ -113,6 +113,7 @@ class PackageGatewayDockerTest {
         Path gatewayStorage = Files.createDirectories(storageRoot.resolve("gateway"));
         Files.createDirectories(gatewayStorage.resolve("logs"));
         Files.createDirectories(gatewayStorage.resolve("crates"));
+        Files.createDirectories(gatewayStorage.resolve("maven"));
         gatewayContainerId = workspaceContainerRuntime.startInfrastructureContainer(
                 workspaceContainerSpecFactory.createInfrastructureContainerSpec(new InfrastructureContainerRequest(
                         GATEWAY_ROLE, GATEWAY_IMAGE, "101",
@@ -167,8 +168,26 @@ class PackageGatewayDockerTest {
         assertTrue(output.contains("HEALTH 200"), output);
     }
 
+    /** T-G1: Maven Central through the gateway — downloads only, no dot segments, the original path logged. */
     @Test
     @Order(2)
+    void mavenCentralIsDownloadOnly() throws IOException {
+        String pom = "/maven2/org/junit/jupiter/junit-jupiter-api/5.11.4/junit-jupiter-api-5.11.4.pom";
+        String output = runClient(WORKSPACE_NETWORK, """
+                printf 'POM %s\\n' "$(curl -s -o /dev/null -w '%{http_code}' http://packages@ARTIFACT@)"
+                printf 'PUTPOM %s\\n' "$(curl -s -o /dev/null -w '%{http_code}' -X PUT --data x http://packages@ARTIFACT@)"
+                printf 'DOTS %s\\n' "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' http://packages/maven2/org/../../etc/passwd)"
+                printf 'HIDDEN %s\\n' "$(curl -s -o /dev/null -w '%{http_code}' http://packages/maven2/.m2/settings.xml)"
+                """.replace("@ARTIFACT@", pom));
+        assertTrue(output.contains("POM 200"), output);
+        assertTrue(output.contains("PUTPOM 405"), output);
+        assertTrue(output.contains("DOTS 404") || output.contains("DOTS 400"), output);
+        assertTrue(output.contains("HIDDEN 404"), output);
+        assertTrue(Files.readString(storageRoot.resolve("gateway/logs/access.log")).contains("\"path\":\"" + pom + "\""));
+    }
+
+    @Test
+    @Order(3)
     void publishUnpublishAndSignUpAreRefusedEvenDirectlyByVerdaccio() {
         String output = runClient(BACKEND_NETWORK, """
                 printf 'PUBLISH %s\\n' "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' \\
@@ -190,7 +209,7 @@ class PackageGatewayDockerTest {
     }
 
     @Test
-    @Order(3)
+    @Order(4)
     void aCachedPackageIsServedWithTheInternetDisconnected() {
         String fetchScript = """
                 printf 'META %s\\n' "$(curl -s -o /tmp/meta.json -w '%{http_code}' http://packages/npm/is-number)"
@@ -220,7 +239,7 @@ class PackageGatewayDockerTest {
     }
 
     @Test
-    @Order(4)
+    @Order(5)
     void aBurstOf200ParallelGetsLikeAnInstallIsNeverLimited() {
         String output = runClient(WORKSPACE_NETWORK, """
                 seq 1 200 | xargs -P 100 -I{} curl -s -o /dev/null -w '%{http_code}\\n' \\
@@ -230,7 +249,7 @@ class PackageGatewayDockerTest {
     }
 
     @Test
-    @Order(5)
+    @Order(6)
     void farMoreRequestsThanAnyInstallFromOneSourceGet429() throws InterruptedException {
         Thread.sleep(7_000); // the bucket refills after the previous test (50/s, burst 300)
         String output = runClient(WORKSPACE_NETWORK, """
@@ -242,7 +261,7 @@ class PackageGatewayDockerTest {
     }
 
     @Test
-    @Order(6)
+    @Order(7)
     void theAccessLogHasMethodPathStatusAndSourceButNeverHeaders() throws IOException {
         String accessLog = Files.readString(storageRoot.resolve("gateway/logs/access.log"));
 

@@ -27,6 +27,39 @@ export type SetupLog = {
   attemptNumber?: number;
 };
 
+/** Feature T: one test run on a commit (the log only when one run is read; never the commands). */
+export type TestRun = {
+  runId: number;
+  commitSha: string;
+  cleanWorkTree: boolean;
+  status: "RUNNING" | "PASSED" | "FAILED" | "TIMED_OUT" | string;
+  commandCount: number;
+  failedCommandNumber: number | null;
+  exitCode: number | null;
+  failureReason: string | null;
+  missingTool: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  durationSeconds: number;
+  log: string | null;
+  logTruncated: boolean;
+};
+
+/** Feature T: what the gate says about the current commit (blocked: push and pull request are refused). */
+export type TestGate = {
+  mode: "OFF" | "WARN" | "REQUIRED" | string;
+  branchName: string;
+  headSha: string;
+  cleanWorkTree: boolean;
+  verdict: "PASSED" | "NONE" | "RUNNING" | "FAILED" | "DIRTY_TREE" | "STALE_DEFINITION" | string;
+  blocked: boolean;
+  warned: boolean;
+  message: string | null;
+  canBypass: boolean;
+};
+
+export type TestRuns = { workspaceId: string; testsDefined: boolean; gate: TestGate; runs: TestRun[] };
+
 export type ChangedFile = {
   path: string;
   previousPath: string | null;
@@ -90,11 +123,17 @@ export const workspaceApi = {
   /** paths null = every change. */
   commit: (workspaceId: string, message: string, paths: string[] | null) =>
     api.post<{ commitSha: string; branchName: string }>(`${base(workspaceId)}/commits`, { message, paths }),
-  push: (workspaceId: string) => api.post<{ branchName: string; commitSha: string }>(`${base(workspaceId)}/push`, {}),
+  /** bypassReason: only for project.tests.bypass when the test gate blocks (audited, owners are told). */
+  push: (workspaceId: string, bypassReason?: string) =>
+    api.post<{ branchName: string; commitSha: string }>(`${base(workspaceId)}/push`, bypassReason ? { bypassReason } : {}),
   /** Head = the current branch, base = the project's default branch. */
-  openPullRequest: (workspaceId: string, title: string, body: string) =>
+  openPullRequest: (workspaceId: string, title: string, body: string, bypassReason?: string) =>
     api.post<{ pullRequestNumber: number; pullRequestUrl: string; headBranchName: string; baseBranchName: string }>(
-      `${base(workspaceId)}/pull-requests`, { title, body }),
+      `${base(workspaceId)}/pull-requests`, bypassReason ? { title, body, bypassReason } : { title, body }),
+  testRuns: (workspaceId: string, signal?: AbortSignal) => api.get<TestRuns>(`${base(workspaceId)}/test-runs`, signal),
+  testRun: (workspaceId: string, runId: number, signal?: AbortSignal) =>
+    api.get<TestRun>(`${base(workspaceId)}/test-runs/${runId}`, signal),
+  startTestRun: (workspaceId: string) => api.post<TestRun>(`${base(workspaceId)}/test-runs`),
   /** 409 "Commit your changes first", or a conflict with conflictingPaths (nothing changed). */
   updateFromDefaultBranch: (workspaceId: string) =>
     api.post<{ outcome: string; newHeadSha: string }>(`${base(workspaceId)}/update-from-default-branch`),

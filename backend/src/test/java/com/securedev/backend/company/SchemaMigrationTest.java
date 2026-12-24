@@ -137,6 +137,23 @@ class SchemaMigrationTest {
         assertThrows(Exception.class, () -> jdbc.update("UPDATE project_anti_leak_settings SET bulk_read_threshold = 5"));
         jdbc.update("UPDATE project_anti_leak_settings SET bulk_read_threshold = 50");
 
+        // V11 (Feature T): one definition per project and state, known states/sources/modes; runs go with their workspace.
+        String definition = "INSERT INTO project_test_definitions (company_id, shared_project_id, definition_state, "
+                + "definition_source, commands_json, timeout_seconds, definition_version, updated_at) VALUES (?, 1, ?, ?, "
+                + "'[\"npm test\"]', 600, 1, CURRENT_TIMESTAMP)";
+        jdbc.update(definition, companyId, "CONFIRMED", "MANUAL");
+        assertThrows(Exception.class, () -> jdbc.update(definition, companyId, "CONFIRMED", "MANUAL"));
+        assertThrows(Exception.class, () -> jdbc.update(definition, companyId, "MAYBE", "MANUAL"));
+        assertThrows(Exception.class, () -> jdbc.update(definition, companyId, "PROPOSED", "GUESSED"));
+        jdbc.update("INSERT INTO project_test_settings (shared_project_id, company_id, gate_mode, updated_by_user_account_id, "
+                + "updated_at) VALUES (1, ?, 'WARN', 1, CURRENT_TIMESTAMP)", companyId);
+        assertThrows(Exception.class, () -> jdbc.update("UPDATE project_test_settings SET gate_mode = 'SOMETIMES'"));
+        String run = "INSERT INTO workspace_test_runs (company_id, workspace_id, shared_project_id, user_account_id, commit_sha, "
+                + "clean_work_tree, definition_version, run_state, command_count, started_at, log_truncated) VALUES (?, 'ws-1', 1, "
+                + "2, 'abc', TRUE, 1, ?, 1, CURRENT_TIMESTAMP, FALSE)";
+        jdbc.update(run, companyId, "PASSED");
+        assertThrows(Exception.class, () -> jdbc.update(run, companyId, "SKIPPED"));
+
         // V9: one view state per member and workspace, gone with its workspace; one settings row per member.
         jdbc.update("INSERT INTO workspace_view_states (company_id, workspace_id, user_account_id, view_state_json, updated_at) "
                 + "VALUES (?, 'ws-1', 2, '{}', CURRENT_TIMESTAMP)", companyId);
@@ -149,6 +166,7 @@ class SchemaMigrationTest {
         jdbc.update("DELETE FROM workspace_containers WHERE workspace_id = 'ws-1'");
         jdbc.update("DELETE FROM workspaces WHERE workspace_id = 'ws-1'");
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM workspace_view_states", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM workspace_test_runs", Integer.class));
 
         // V8: existing announcements are NOTICE; alerts need a known severity; categories are checked.
         assertEquals(List.of("NOTICE"), jdbc.queryForList(

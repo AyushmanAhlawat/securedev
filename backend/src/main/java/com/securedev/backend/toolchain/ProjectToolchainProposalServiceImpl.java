@@ -68,6 +68,17 @@ public class ProjectToolchainProposalServiceImpl implements ProjectToolchainProp
                             miseToolsFile.rejectedEntries().size(), toolFileName);
                 }
             }
+            // T-G1: a Java project's JDK (and Maven) from its build files, unless a mise file named them.
+            Map<String, String> javaBuildFiles = new LinkedHashMap<>();
+            for (String buildFileName : JavaBuildFiles.FILE_NAMES) {
+                try {
+                    repositoryMirrorService.readRootFileAtBranch(sharedProjectId, defaultBranchName, buildFileName,
+                            MiseToolsFileReader.MAX_FILE_BYTES).ifPresent(content -> javaBuildFiles.put(buildFileName, content));
+                } catch (IllegalStateException tooBigOrUnreadable) {
+                    // A large pom.xml is skipped: it never cancels the other proposals.
+                }
+            }
+            JavaBuildFiles.propose(javaBuildFiles).forEach(proposedRequestedVersions::putIfAbsent);
             projectToolchainService.replaceProposedToolchains(sharedProjectId, proposedRequestedVersions);
             LOGGER.info("Project {}: {} toolchain version(s) proposed from the repo", sharedProjectId,
                     proposedRequestedVersions.size());

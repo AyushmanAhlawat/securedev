@@ -180,5 +180,20 @@ public enum AuditEventType {
     /** Settings: the company's details changed. Target: the names of the changed fields. */
     COMPANY_SETTINGS_CHANGED,
     /** Settings: GitHub access checked again. Target: "N repositories, N disabled, N enabled". */
-    GITHUB_ACCESS_CHECKED
+    GITHUB_ACCESS_CHECKED,
+    /** Feature T: a project's test definition was confirmed. Target: "vN confirmed: N commands, timeout Ns". */
+    TEST_DEFINITION_CONFIRMED,
+    /** Feature T: the test gate mode changed. Target: "OFF -> REQUIRED". */
+    TEST_GATE_MODE_CHANGED,
+    /** Feature T: tests started in a workspace. Target: "<workspace>: <sha7>, N commands" (never the command text). */
+    TEST_RUN_STARTED,
+    /** Feature T: the tests passed. Target: "<workspace>: <sha7>, N commands, Ns". */
+    TEST_RUN_PASSED,
+    /** Feature T: the tests failed or timed out. Target: "<workspace>: <sha7>, <status/command N of M>, Ns". */
+    TEST_RUN_FAILED,
+    /** Feature T: a push / pull request went out without passing tests (project.tests.bypass). Target: branch, sha7,
+     *  why the gate blocked, and the person's reason (capped, one line). */
+    TEST_GATE_BYPASSED,
+    /** Feature T: in WARN mode, a push / pull request went out without passing tests. Target: branch, sha7, why. */
+    TEST_GATE_WARNING
 }

@@ -157,7 +157,8 @@ public class MiseToolsFileReaderImpl implements MiseToolsFileReader {
         private final Map<String, String> requestedVersions = new LinkedHashMap<>();
         private final List<String> rejectedEntries = new ArrayList<>();
 
-        void add(String toolName, String requestedVersion) {
+        void add(String toolName, String rawRequestedVersion) {
+            String requestedVersion = ToolchainToolNames.normalizeRequestedVersion(toolName, rawRequestedVersion);
             // Plugin/backend syntax ("asdf:x", "ubi:owner/repo", "npm:pkg", URLs) never matches a plain tool name.
             if (!ToolchainToolNames.isSupportedTool(toolName)
                     || !ToolchainToolNames.isValidRequestedVersion(toolName, requestedVersion)) {

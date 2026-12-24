@@ -19,6 +19,7 @@ import com.securedev.backend.githubapp.GithubAppClient;
 import com.securedev.backend.githubapp.GithubAppInstallationTokenProvider;
 import com.securedev.backend.githubapp.dto.GithubPullRequestResponse;
 import com.securedev.backend.project.ProjectAccessGrant;
+import com.securedev.backend.testgate.TestGate;
 import com.securedev.backend.user.UserAccount;
 import com.securedev.backend.user.UserAccountService;
 import com.securedev.backend.workspace.dto.ChangedFileResponse;
@@ -78,6 +79,8 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     /** Feature C2 (G3): git touching the work tree runs while the workspace container is paused. */
     private final WorkspaceWorkTreeGuard workspaceWorkTreeGuard;
     private final CompanyContext companyContext;
+    /** Feature T: push and pull request need passing tests on the commit. */
+    private final TestGate testGate;
 
     public WorkspaceChangeServiceImpl(WorkspaceService workspaceService,
                                       WorkspaceRepository workspaceRepository,
@@ -91,8 +94,10 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
                                       WorkspaceStorageLocator workspaceStorageLocator,
                                       WorkspaceGitLocks workspaceGitLocks,
                                       WorkspaceWorkTreeGuard workspaceWorkTreeGuard,
-                                      CompanyContext companyContext) {
+                                      CompanyContext companyContext,
+                                      TestGate testGate) {
         this.companyContext = companyContext;
+        this.testGate = testGate;
         this.workspaceService = workspaceService;
         this.workspaceRepository = workspaceRepository;
         this.userAccountService = userAccountService;
@@ -110,7 +115,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     @Override
     public CreateBranchResponse createBranch(Long actingUserAccountId, String workspaceId,
                                              CreateBranchRequest createBranchRequest) {
-        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireCommittingChangeContext(actingUserAccountId, workspaceId);
         String branchName;
         try {
             branchName = branchNamePolicy.buildMemberBranchName(
@@ -223,7 +228,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     @Override
     public CommitResponse commit(Long actingUserAccountId, String workspaceId, CommitRequest commitRequest) {
         String commitMessage = requireCommitMessage(commitRequest);
-        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireCommittingChangeContext(actingUserAccountId, workspaceId);
         WorkspaceGitLocation workspaceGitLocation = workspaceChangeContext.workspaceGitLocation();
 
         return withWorkspaceGitLock(workspaceId, () -> {
@@ -234,9 +239,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
             if (commitPaths.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "No changes to commit");
             }
-            UserAccount actingUserAccount = workspaceChangeContext.actingUserAccount();
-            GitCommitAuthor commitAuthor = GitCommitAuthor.ofGithubUser(actingUserAccount.getGithubLogin(),
-                    actingUserAccount.getGithubUserId());
+            GitCommitAuthor commitAuthor = GithubCommitIdentity.requireOf(workspaceChangeContext.actingUserAccount());
             String commitSha = runGitStep(
                     () -> workspaceWorkTreeGuard.whileContainerPaused(workspaceId, commitPaths, () ->
                             workspaceGitService.commit(workspaceGitLocation, commitMessage, commitPaths, commitAuthor)),
@@ -250,7 +253,7 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
 
     @Override
     public PushResponse push(Long actingUserAccountId, String workspaceId, PushBranchRequest pushBranchRequest) {
-        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireCommittingChangeContext(actingUserAccountId, workspaceId);
         WorkspaceProjectCoordinates projectCoordinates = workspaceChangeContext.projectCoordinates();
         WorkspaceGitLocation workspaceGitLocation = workspaceChangeContext.workspaceGitLocation();
 
@@ -259,6 +262,10 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
                     pushBranchRequest == null ? null : pushBranchRequest.branchName());
             requireOwnBranch(workspaceChangeContext, branchName);
             requireLocalBranch(workspaceChangeContext, branchName);
+            String commitSha = runGitStep(() -> workspaceGitService.getBranchHeadSha(workspaceGitLocation, branchName),
+                    HttpStatus.CONFLICT, "Could not read the branch", workspaceId);
+            testGate.requireReleasable(actingUserAccountId, workspaceId, projectCoordinates.sharedProjectId(), "push",
+                    branchName, commitSha, pushBranchRequest == null ? null : pushBranchRequest.bypassReason());
 
             String repositoryAccessToken = requireRepositoryAccessToken(projectCoordinates);
             try {
@@ -294,12 +301,21 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
         if (pullRequestBody.length() > MAX_PULL_REQUEST_BODY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "body must be at most 10000 characters");
         }
-        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
+        WorkspaceChangeContext workspaceChangeContext = requireCommittingChangeContext(actingUserAccountId, workspaceId);
         WorkspaceProjectCoordinates projectCoordinates = workspaceChangeContext.projectCoordinates();
 
         String headBranchName = withWorkspaceGitLock(workspaceId, () -> requireValidBranchNameOrCurrent(
                 workspaceChangeContext, createPullRequestRequest.branchName()));
         requireOwnBranch(workspaceChangeContext, headBranchName);
+        // Feature T: the commit the pull request shows (the head branch's tip) must have passed its tests.
+        withWorkspaceGitLock(workspaceId, () -> {
+            String headSha = runGitStep(() -> workspaceGitService.getBranchHeadSha(
+                            workspaceChangeContext.workspaceGitLocation(), headBranchName),
+                    HttpStatus.CONFLICT, "Could not read the branch", workspaceId);
+            testGate.requireReleasable(actingUserAccountId, workspaceId, projectCoordinates.sharedProjectId(),
+                    "pull request", headBranchName, headSha, createPullRequestRequest.bypassReason());
+            return headSha;
+        });
         String baseBranchName = isBlank(createPullRequestRequest.baseBranchName())
                 ? projectCoordinates.defaultBranchName()
                 : createPullRequestRequest.baseBranchName().trim();
@@ -333,6 +349,13 @@ public class WorkspaceChangeServiceImpl implements WorkspaceChangeService {
     private WorkspaceChangeContext requireWritableChangeContext(Long actingUserAccountId, String workspaceId) {
         WorkspaceChangeContext workspaceChangeContext = requireWorkspaceChangeContext(actingUserAccountId, workspaceId);
         workspaceChangeContext.projectAccessGrant().requireCodeWrite();
+        return workspaceChangeContext;
+    }
+
+    /** Branch, commit, push, pull request: also the caller's GitHub identity (BS-B2: none linked → 409). */
+    private WorkspaceChangeContext requireCommittingChangeContext(Long actingUserAccountId, String workspaceId) {
+        WorkspaceChangeContext workspaceChangeContext = requireWritableChangeContext(actingUserAccountId, workspaceId);
+        GithubCommitIdentity.requireOf(workspaceChangeContext.actingUserAccount());
         return workspaceChangeContext;
     }
 

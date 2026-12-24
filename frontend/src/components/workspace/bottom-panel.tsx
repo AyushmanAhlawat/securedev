@@ -6,6 +6,7 @@ import { PackageRequests } from "@/components/workspace/package-requests";
 import { PreviewPanel } from "@/components/workspace/preview-panel";
 import { ServicesStatus } from "@/components/workspace/services-status";
 import { SetupLogView } from "@/components/workspace/setup-log-view";
+import { TestsPanel } from "@/components/workspace/tests-panel";
 import { Watermark } from "@/components/workspace/watermark";
 import { appConfig } from "@/config";
 import { WORKSPACE_COPY as copy } from "@/data/workspace-copy";
@@ -15,7 +16,7 @@ const TerminalView = lazy(() => import("@/components/workspace/terminal-view"));
 
 /**
  * Below the editor: terminals (writers only, up to the limit, each stays connected when hidden), services, setup,
- * app previews (writers) and the workspace's package downloads (audit.view).
+ * tests (Feature T), app previews (writers) and the workspace's package downloads (audit.view).
  */
 export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, copyLineLimit, onCopyBlocked, watermark,
                               tab, onTabChange, hidden, onHiddenChange }: {
@@ -23,7 +24,7 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
   projectId: number;
   canWrite: boolean;
   canSeePackages: boolean;
-  /** "terminal", "services", "setup", "preview" or "packages" (the page keeps it, to restore it after a reload). */
+  /** "terminal", "services", "setup", "tests", "preview" or "packages" (the page keeps it, to restore it after a reload). */
   tab: string;
   onTabChange: (tab: string) => void;
   hidden: boolean;
@@ -91,6 +92,7 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
           )}
           {tabButton("services", copy.panel.services)}
           {tabButton("setup", copy.panel.setup)}
+          {tabButton("tests", copy.panel.tests)}
           {canWrite && tabButton("preview", copy.panel.preview)}
           {canSeePackages && tabButton("packages", copy.panel.packages)}
         </div>
@@ -117,6 +119,12 @@ export function BottomPanel({ workspaceId, projectId, canWrite, canSeePackages, 
         )}
         {active === "packages" && (
           <div className="absolute inset-0 overflow-auto"><PackageRequests projectId={projectId} workspaceId={workspaceId} retryLabel={copy.retry} /></div>
+        )}
+        {active === "tests" && (
+          <div className="absolute inset-0 overflow-auto">
+            <TestsPanel workspaceId={workspaceId} canRun={canWrite} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked}
+                        copy={{ ...copy.tests, retry: copy.retry }} />
+          </div>
         )}
         {active === "setup" && (
           <div className="absolute inset-0 overflow-auto">

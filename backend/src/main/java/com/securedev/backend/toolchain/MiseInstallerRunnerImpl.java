@@ -22,14 +22,36 @@ import java.util.stream.Stream;
 public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
 
     private static final Duration RESOLVE_TIMEOUT = Duration.ofMinutes(2);
+    /**
+     * T-G1: Maven's own global settings in the store: every repository through the package gateway (the workspace
+     * network reaches nothing else), the local repository in the workspace's private cache.
+     */
+    static final String MAVEN_GLOBAL_SETTINGS = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!-- Written by SecureDev: downloads go through the package gateway only. -->
+            <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+              <localRepository>/home/dev/.cache/m2/repository</localRepository>
+              <interactiveMode>false</interactiveMode>
+              <mirrors>
+                <mirror>
+                  <id>securedev-packages</id>
+                  <name>SecureDev package gateway (Maven Central)</name>
+                  <mirrorOf>*</mirrorOf>
+                  <url>http://packages/maven2</url>
+                </mirror>
+              </mirrors>
+            </settings>
+            """;
 
     private final WorkspaceContainerSpecFactory workspaceContainerSpecFactory;
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
     private final ToolchainProperties toolchainProperties;
+    private final PinnedToolchains pinnedToolchains;
 
     public MiseInstallerRunnerImpl(WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
                                    WorkspaceContainerRuntime workspaceContainerRuntime,
-                                   ToolchainProperties toolchainProperties) {
+                                   ToolchainProperties toolchainProperties, PinnedToolchains pinnedToolchains) {
+        this.pinnedToolchains = pinnedToolchains;
         this.workspaceContainerSpecFactory = workspaceContainerSpecFactory;
         this.workspaceContainerRuntime = workspaceContainerRuntime;
         this.toolchainProperties = toolchainProperties;
@@ -37,10 +59,15 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
 
     @Override
     public String resolveExactVersion(String toolName, String requestedVersion) {
+        if (pinnedToolchains.isPinned(toolName)) {
+            return pinnedToolchains.findByRequestedVersion(toolName, requestedVersion)
+                    .map(PinnedToolchains.PinnedToolchain::exactVersion)
+                    .orElseThrow(() -> new ToolchainInstallerException(toolName + " " + requestedVersion + " is not pinned"));
+        }
         String toolArgument = ToolchainToolNames.STABLE_CHANNEL.equals(requestedVersion)
                 ? toolName
                 : toolName + "@" + requestedVersion;
-        OneShotContainerResult latestResult = runMise(List.of("latest", toolArgument), null, RESOLVE_TIMEOUT);
+        OneShotContainerResult latestResult = runMise(List.of("latest", toolArgument), null, RESOLVE_TIMEOUT, false);
         if (!latestResult.succeeded()) {
             throw new ToolchainInstallerException("mise could not resolve " + toolName + " " + requestedVersion);
         }
@@ -54,8 +81,10 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
     @Override
     public void installIntoStaging(String toolName, String exactVersion, Path stagingDirectory) {
         createInstallerTempDirectory(stagingDirectory);
-        OneShotContainerResult installResult = runMise(List.of("install", toolName + "@" + exactVersion),
-                stagingDirectory, toolchainProperties.installTimeout());
+        OneShotContainerResult installResult = pinnedToolchains.isPinned(toolName)
+                ? runLockedInstall(toolName, exactVersion, stagingDirectory)
+                : runMise(List.of("install", toolName + "@" + exactVersion), stagingDirectory,
+                        toolchainProperties.installTimeout(), false);
         if (!installResult.succeeded()) {
             throw new ToolchainInstallerException("mise install exited with code " + installResult.exitCode());
         }
@@ -64,12 +93,49 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
     @Override
     public Path finishInstalledVersionDirectory(String toolName, String exactVersion, Path stagingDirectory)
             throws IOException {
+        if (pinnedToolchains.isPinned(toolName)) {
+            return finishPinnedVersionDirectory(toolName, exactVersion, stagingDirectory);
+        }
         if (!ToolchainToolNames.RUST.equals(toolName)) {
             return requireDirectory(stagingDirectory.resolve("installs").resolve(toolName).resolve(exactVersion));
         }
         Path rustToolchainDirectory = requireDirectory(findRustToolchainDirectory(stagingDirectory, exactVersion));
         FileSystemUtils.deleteRecursively(rustToolchainDirectory.resolve("share").resolve("doc"));
         return rustToolchainDirectory;
+    }
+
+    /**
+     * T-G1: only the pinned entry — a mise.toml naming its specifier and a mise.lock with its version and checksums, in the
+     * staging folder's ".lock" — then `mise install <tool>` in locked mode (another version or archive is refused).
+     */
+    private OneShotContainerResult runLockedInstall(String toolName, String exactVersion, Path stagingDirectory) {
+        PinnedToolchains.PinnedToolchain pinned = requirePinned(toolName, exactVersion);
+        try {
+            Path lockDirectory = Files.createDirectories(stagingDirectory.resolve(".lock"));
+            // The lock answers a request by its specifier ("temurin-21") with its exact version and checksum.
+            Files.writeString(lockDirectory.resolve("mise.toml"), "[tools]\n" + toolName + " = \"" + pinned.specifier() + "\"\n");
+            Files.writeString(lockDirectory.resolve("mise.lock"), "lockfile_version = 3\n\n" + pinned.lockEntry());
+        } catch (IOException ioException) {
+            throw new ToolchainInstallerException("Staging folder could not be prepared");
+        }
+        return runMise(List.of("install", toolName), stagingDirectory, toolchainProperties.installTimeout(), true);
+    }
+
+    /** java: the JDK folder itself; maven: its apache-maven-x.y.z folder, with SecureDev's global settings. */
+    private Path finishPinnedVersionDirectory(String toolName, String exactVersion, Path stagingDirectory) throws IOException {
+        PinnedToolchains.PinnedToolchain pinned = requirePinned(toolName, exactVersion);
+        Path installed = requireDirectory(stagingDirectory.resolve("installs").resolve(toolName).resolve(pinned.miseVersion()));
+        if (!ToolchainToolNames.MAVEN.equals(toolName)) {
+            return installed;
+        }
+        Path mavenHome = requireDirectory(installed.resolve("apache-maven-" + pinned.miseVersion()));
+        Files.writeString(requireDirectory(mavenHome.resolve("conf")).resolve("settings.xml"), MAVEN_GLOBAL_SETTINGS);
+        return mavenHome;
+    }
+
+    private PinnedToolchains.PinnedToolchain requirePinned(String toolName, String exactVersion) {
+        return pinnedToolchains.findByExactVersion(toolName, exactVersion)
+                .orElseThrow(() -> new ToolchainInstallerException(toolName + " " + exactVersion + " is not pinned"));
     }
 
     /** Exactly one "&lt;version&gt;-&lt;target triple&gt;" folder. */
@@ -105,11 +171,12 @@ public class MiseInstallerRunnerImpl implements MiseInstallerRunner {
         }
     }
 
-    private OneShotContainerResult runMise(List<String> miseArguments, Path stagingDirectory, Duration timeout) {
+    private OneShotContainerResult runMise(List<String> miseArguments, Path stagingDirectory, Duration timeout,
+                                           boolean lockedInstall) {
         try {
             return workspaceContainerRuntime.runOneShotContainer(
                     workspaceContainerSpecFactory.createInstallerContainerSpec(new InstallerContainerRequest(
-                            toolchainProperties.installerImage(), miseArguments, stagingDirectory)),
+                            toolchainProperties.installerImage(), miseArguments, stagingDirectory, lockedInstall)),
                     timeout);
         } catch (WorkspaceContainerRuntimeException | WorkspaceContainerSpecRefusedException runtimeFailure) {
             throw new ToolchainInstallerException(runtimeFailure.getMessage()); // both are fixed, path-free texts

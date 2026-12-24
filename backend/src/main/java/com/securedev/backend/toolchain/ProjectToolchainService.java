@@ -29,6 +29,12 @@ public interface ProjectToolchainService {
     void replaceProposedToolchains(Long sharedProjectId, Map<String, String> proposedRequestedVersions);
 
     /**
+     * Feature T: a test run found this tool missing → PROPOSED for the owner to confirm, unless the project already
+     * has it proposed or confirmed. Unsupported tools or versions are ignored. @return true if a proposal was added
+     */
+    boolean proposeMissingToolchain(Long sharedProjectId, String toolName, String requestedVersion);
+
+    /**
      * Internal (terminal module, after its own access checks): the store layout for the project's
      * confirmed versions, and marks them as used.
      *

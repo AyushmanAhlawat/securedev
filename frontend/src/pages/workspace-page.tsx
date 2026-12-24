@@ -204,7 +204,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
                          </>
                        } />
       {canWrite && sync.state.kind === "ready" && sync.state.data.commitsBehind > 0 && (
-        <UpdateBanner workspaceId={workspaceId} defaultBranch={sync.state.data.defaultBranchName}
+        <UpdateBanner workspaceId={workspaceId} defaultBranch={sync.state.data.defaultBranchName} githubLinked={me.user.githubLogin !== null}
                       commitsBehind={sync.state.data.commitsBehind}
                       onUpdated={() => { filesChanged(); reloadSync(); changed(); }} />
       )}
@@ -219,7 +219,7 @@ function WorkspaceScreen({ overview, workspace, projectLink }: { overview: Proje
             ))}
           </div>
           {sidebar === "changes" ? (
-            <ChangesPanel workspaceId={workspaceId} canWrite={canWrite} refreshKey={changesKey} copyLineLimit={copyLineLimit}
+            <ChangesPanel workspaceId={workspaceId} canWrite={canWrite} githubLinked={me.user.githubLogin !== null} refreshKey={changesKey} copyLineLimit={copyLineLimit}
                           onCopyBlocked={onCopyBlocked} onCount={setChangeCount} onFilesChanged={filesChanged} onGitChanged={reloadSync} />
           ) : (<>
           <div className="flex items-center gap-1 border-b border-line px-3 py-1.5">

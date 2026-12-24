@@ -587,6 +587,7 @@ class PreviewDockerTest {
             Path occupierStorage = Files.createDirectories(occupierRoot.resolve("gateway"));
             Files.createDirectories(occupierStorage.resolve("logs"));
             Files.createDirectories(occupierStorage.resolve("crates"));
+            Files.createDirectories(occupierStorage.resolve("maven"));
             return workspaceContainerRuntime.startInfrastructureContainer(
                     workspaceContainerSpecFactory.createInfrastructureContainerSpec(new com.securedev.backend.runtime.InfrastructureContainerRequest(
                             "itest-occ-" + RUN_ID, "securedev-package-gateway:1", "101", List.of(), occupierRoot,

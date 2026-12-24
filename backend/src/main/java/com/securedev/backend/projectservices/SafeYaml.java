@@ -16,14 +16,14 @@ import java.util.Map;
  * laughs"),
  * no duplicate keys, one document, size and depth limits. Parser messages are never passed on (they quote input).
  */
-final class SafeYaml {
+public final class SafeYaml {
 
     private SafeYaml() {
     }
 
     /** @return the top-level mapping */
     @SuppressWarnings("unchecked")
-    static Map<String, Object> loadMapping(String yamlText, int maxBytes) {
+    public static Map<String, Object> loadMapping(String yamlText, int maxBytes) {
         if (yamlText == null) {
             throw refused("file is empty");
         }

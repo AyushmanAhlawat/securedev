@@ -33,7 +33,24 @@ const SRC = [{ name: "App.java", type: "FILE", path: "src/App.java" }];
 const APP = { path: "src/App.java", content: "class App {}\n", sizeBytes: 13, lastModified: "2026-12-23T10:00:00Z", version: "v1" };
 const content = (path: string) => `${WS}/files/content?path=${encodeURIComponent(path)}`;
 
-function openWorkspace({ me = meFor("DONE"), permissions = ["project.code.write"], project = {}, extra = {} as Record<string, unknown>,
+/** Feature T: GET …/test-runs (the gate for the current commit and the latest runs). */
+function testRuns({ testsDefined = true, mode = "REQUIRED", verdict = "NONE", canBypass = false, runs = [] as unknown[] } = {}) {
+  const blocked = mode === "REQUIRED" && verdict !== "PASSED";
+  return { workspaceId: "ws-1", testsDefined, runs, gate: { mode, branchName: "fix/login", headSha: "abc1234def", cleanWorkTree: true,
+    verdict, blocked, warned: mode === "WARN" && verdict !== "PASSED",
+    message: blocked ? (verdict === "FAILED" ? "Tests failed for this commit" : "Run the tests for this commit first") : null, canBypass } };
+}
+
+function testRun(status: string, extra: Record<string, unknown> = {}) {
+  return { runId: 5, commitSha: "abc1234def", cleanWorkTree: true, status, commandCount: 2, failedCommandNumber: null, exitCode: null,
+    failureReason: null, missingTool: null, startedAt: new Date().toISOString(), finishedAt: null, durationSeconds: 3, log: null,
+    logTruncated: false, ...extra };
+}
+
+/** The default member has linked their GitHub account (branches, commits and pull requests need it). */
+const linked = (me: ReturnType<typeof meFor>): ReturnType<typeof meFor> => ({ ...me, user: { ...me.user, githubLogin: "dana" } });
+
+function openWorkspace({ me = linked(meFor("DONE")), permissions = ["project.code.write"], project = {}, extra = {} as Record<string, unknown>,
                          workspaceStatus = "READY" } = {}) {
   const calls = fakeApi({
     "/api/v1/me": { status: 200, body: me },
@@ -51,6 +68,7 @@ function openWorkspace({ me = meFor("DONE"), permissions = ["project.code.write"
     [`PUT ${WS}/view-state`]: { status: 200, body: {} },
     "GET /api/v1/me/editor-settings": { status: 200, body: { autosave: false } },
     [`GET ${WS}/setup-log`]: { status: 200, body: { workspaceId: "ws-1", state: "NONE" } },
+    [`GET ${WS}/test-runs`]: { status: 200, body: testRuns({ testsDefined: false, mode: "OFF" }) },
     ...(extra as Record<string, { status: number; body?: unknown }>),
   });
   openPage("/workspace/7");
@@ -266,7 +284,7 @@ describe("the panel: terminals, services, setup", () => {
     expect(within(panel).getAllByTestId("watermark").length).toBe(1);
     fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
     fireEvent.click(within(panel).getByRole("button", { name: "New terminal" }));
-    expect(within(panel).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminal 1", "Terminal 2", "Terminal 3", "Services", "Setup", "Preview"]);
+    expect(within(panel).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminal 1", "Terminal 2", "Terminal 3", "Services", "Setup", "Tests", "Preview"]);
     expect((within(panel).getByRole("button", { name: "New terminal" }) as HTMLButtonElement).disabled).toBe(true);
     expect(await within(panel).findAllByTestId("terminal-stub")).toHaveLength(3);
     fireEvent.click(within(panel).getByRole("button", { name: "Close terminal 2" }));
@@ -455,6 +473,24 @@ describe("changes and git", () => {
 });
 
 describe("main was updated", () => {
+  it("without a linked GitHub account: a hint to link it; branch, commit, push, pull request and update are off", async () => {
+    openWorkspace({ me: meFor("DONE"), extra: {
+      [`GET ${WS}/changes`]: { status: 200, body: [{ path: "src/App.java", previousPath: null, changeType: "MODIFIED" }] },
+      [`GET ${WS}/sync-status`]: { status: 200, body: { currentBranchName: "main", defaultBranchName: "main", commitsBehind: 1, uncommittedChangeCount: 1 } },
+    } });
+    expect(await screen.findByText("To update, link your GitHub account first:")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+    fireEvent.click(await screen.findByRole("tab", { name: "Changes" }));
+    await screen.findByRole("button", { name: "Compare src/App.java" });
+    expect(screen.getByText(/To create branches, commit, push or open pull requests/)).toBeTruthy();
+    for (const name of ["New branch", "Push", "Open pull request"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "x" } });
+    expect((screen.getByRole("button", { name: "Commit all" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole("link", { name: "Settings → Profile" })[0].getAttribute("href")).toBe("/settings/profile");
+  });
+
   it("updates now, then reads the branch and the files again", async () => {
     let behind = 2;
     const calls = openWorkspace({ extra: {
@@ -698,6 +734,104 @@ describe("the anti-leak policy", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     fireEvent.click(screen.getByRole("button", { name: "Copy too much" }));
     expect(await screen.findByText("Copying is turned off for this project.")).toBeTruthy();
+  });
+});
+
+describe("the test gate (Feature T)", () => {
+  async function openChangesTab(extra: Record<string, unknown>) {
+    const calls = openWorkspace({ extra: { [`GET ${WS}/changes`]: { status: 200, body: [] }, ...extra } });
+    fireEvent.click(await screen.findByRole("tab", { name: "Changes" }));
+    return calls;
+  }
+
+  it("blocks Push with the server's reason; Test and push runs the tests and pushes only when they pass", async () => {
+    let status = "RUNNING";
+    const calls = await openChangesTab({
+      [`GET ${WS}/test-runs`]: () => ({ status: 200, body: testRuns({ verdict: status === "PASSED" ? "PASSED" : "NONE" }) }),
+      [`POST ${WS}/test-runs`]: { status: 202, body: testRun("RUNNING") },
+      [`GET ${WS}/test-runs/5`]: () => { status = "PASSED"; return { status: 200, body: testRun("PASSED") }; },
+      [`POST ${WS}/push`]: { status: 200, body: { branchName: "fix/login", commitSha: "abc" } },
+    });
+    expect(await screen.findByText("Run the tests for this commit first")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Open pull request" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Push without passing tests…" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Test and push" }));
+    expect(await screen.findByText("Tests passed. Pushed fix/login to GitHub.", undefined, { timeout: 4000 })).toBeTruthy();
+    expect(calls.filter((call) => call === `POST ${WS}/push`)).toHaveLength(1);
+    expect(bodyOf("POST", `${WS}/push`)).toEqual({});
+  });
+
+  it("failing tests push nothing; Ctrl/Cmd+Enter in the panel starts Test and push", async () => {
+    const calls = await openChangesTab({
+      [`GET ${WS}/test-runs`]: { status: 200, body: testRuns({ verdict: "FAILED" }) },
+      [`POST ${WS}/test-runs`]: { status: 202, body: testRun("FAILED", { failedCommandNumber: 2, exitCode: 1 }) },
+    });
+    const message = await screen.findByLabelText("Commit message");
+    fireEvent.keyDown(message, { key: "Enter", metaKey: true });
+    expect(await screen.findByText("The tests did not pass, so nothing was pushed. See the Tests tab.")).toBeTruthy();
+    expect(calls).not.toContain(`POST ${WS}/push`);
+  });
+
+  it("with project.tests.bypass: push and pull request without passing tests ask for the reason", async () => {
+    await openChangesTab({
+      [`GET ${WS}/test-runs`]: { status: 200, body: testRuns({ verdict: "FAILED", canBypass: true }) },
+      [`POST ${WS}/push`]: { status: 200, body: { branchName: "fix/login", commitSha: "abc" } },
+      [`POST ${WS}/pull-requests`]: { status: 201, body: { pullRequestNumber: 3, pullRequestUrl: "https://github.com/acme/payflow/pull/3",
+        headBranchName: "fix/login", baseBranchName: "main" } },
+    });
+    expect(await screen.findByText("Tests failed for this commit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Push without passing tests…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Push without passing tests" });
+    fireEvent.change(within(dialog).getByLabelText(/Why does this go out without passing tests/), { target: { value: "prod is down" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Push anyway" }));
+    expect(await screen.findByText("Pushed fix/login to GitHub.")).toBeTruthy();
+    expect(bodyOf("POST", `${WS}/push`)).toEqual({ bypassReason: "prod is down" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open pull request" }));
+    const prDialog = await screen.findByRole("dialog", { name: "Open a pull request" });
+    fireEvent.change(within(prDialog).getByLabelText("Title"), { target: { value: "Fix" } });
+    expect((within(prDialog).getByRole("button", { name: "Open pull request" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(prDialog).getByLabelText(/Why without passing tests/), { target: { value: "hotfix" } });
+    fireEvent.click(within(prDialog).getByRole("button", { name: "Open pull request" }));
+    expect(await screen.findByText(/Pull request #3 opened/)).toBeTruthy();
+    expect(bodyOf("POST", `${WS}/pull-requests`)).toEqual({ title: "Fix", body: "", bypassReason: "hotfix" });
+  });
+
+  it("the Tests tab: run tests, the runs per commit, the log (copy limit), a missing tool", async () => {
+    let started = false;
+    const runs = () => (started ? [testRun("PASSED", { durationSeconds: 4 }),
+      testRun("FAILED", { runId: 4, missingTool: "cargo", failureReason: "MISSING_TOOL", commitSha: "0ld0000aaa" })]
+      : [testRun("FAILED", { runId: 4, missingTool: "cargo", failureReason: "MISSING_TOOL", commitSha: "0ld0000aaa" })]);
+    const calls = openWorkspace({ extra: {
+      [`GET ${WS}/test-runs`]: () => ({ status: 200, body: testRuns({ verdict: started ? "PASSED" : "NONE", runs: runs() }) }),
+      [`POST ${WS}/test-runs`]: () => { started = true; return { status: 202, body: testRun("RUNNING") }; },
+      [`GET ${WS}/test-runs/5`]: { status: 200, body: testRun("PASSED", { log: "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\n" }) },
+      [`GET ${WS}/test-runs/4`]: { status: 200, body: testRun("FAILED", { runId: 4, log: "cargo is not available in this workspace." }) },
+      [`POST ${WS}/security-events`]: { status: 202 },
+    } });
+    const panel = await screen.findByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Tests" }));
+    expect(await within(panel).findByText("cargo is missing in this workspace")).toBeTruthy();
+    expect(within(panel).getByText("Test gate: required")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(calls).toContain(`POST ${WS}/test-runs`));
+    const log = await within(panel).findByLabelText("Show the run on abc1234 (passed)", { selector: "pre" });
+    expect(log.textContent).toContain("line 7");
+    expect(within(panel).getByText("Current commit abc1234: tests passed")).toBeTruthy();
+    // Copying 6+ lines of a log is refused like everywhere else (limit 5).
+    window.getSelection()?.selectAllChildren(log);
+    fireEvent.copy(log);
+    expect(await screen.findByText("You can copy at most 5 lines at a time in this project.")).toBeTruthy();
+  });
+
+  it("no confirmed test commands: the Tests tab says so and Test and push is not offered", async () => {
+    await openChangesTab({});
+    expect(await screen.findByText("No changes. Edit a file and save it to see it here.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Test and push" })).toBeNull();
+    const panel = screen.getByRole("region", { name: "Workspace panel" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "Tests" }));
+    expect(await within(panel).findByText(/no confirmed test commands yet/)).toBeTruthy();
   });
 });
 

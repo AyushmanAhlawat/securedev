@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { workspaceApi, type SetupLog } from "@/api/workspace";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { ResourceView } from "@/components/ui/resource-view";
+import { GuardedLog } from "@/components/workspace/guarded-log";
 import { appConfig } from "@/config";
-import { guardCopies } from "@/lib/copy-guard";
 import { startPolling } from "@/lib/github-popup";
 import { useApiAction } from "@/lib/use-api-action";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -64,13 +64,6 @@ export function SetupLogView({ workspaceId, canRun, copyLineLimit, onCopyBlocked
 }
 
 function SetupDetails({ setup, copy, copyLineLimit, onCopyBlocked }: { setup: SetupLog; copy: Copy; copyLineLimit: number; onCopyBlocked: () => void }) {
-  const box = useRef<HTMLPreElement>(null);
-  const latest = useRef({ copyLineLimit, onCopyBlocked });
-  useEffect(() => {
-    latest.current = { copyLineLimit, onCopyBlocked };
-  });
-  useEffect(() => guardCopies(box.current!, () => window.getSelection()?.toString() ?? "", () => latest.current.copyLineLimit,
-    () => latest.current.onCopyBlocked()), []);
   const failed = setup.state === "FAILED" || setup.state === "TIMED_OUT";
   return (
     <div className="space-y-2">
@@ -83,9 +76,7 @@ function SetupDetails({ setup, copy, copyLineLimit, onCopyBlocked }: { setup: Se
           <span className="text-bad">{copy.failedCommand(setup.failedCommandNumber, setup.commandCount)}</span>)}
       </div>
       {setup.logTruncated && <Notice tone="warn">{copy.truncated}</Notice>}
-      <pre ref={box} className="max-h-72 overflow-auto rounded-lg border border-line bg-black p-3 font-mono text-xs text-white">
-        {setup.log || copy.empty}
-      </pre>
+      <GuardedLog text={setup.log} emptyLabel={copy.empty} copyLineLimit={copyLineLimit} onCopyBlocked={onCopyBlocked} />
     </div>
   );
 }

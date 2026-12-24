@@ -23,6 +23,7 @@ import java.time.Duration;
  *                                     because npm/pnpm send hundreds of requests in parallel
  * @param connectionsPerSource         open connections per source address (above pnpm's and npm's socket pools)
  * @param cratesCacheMaxSize           nginx size for the crates cache, e.g. "20g"
+ * @param mavenCacheMaxSize            T-G1: nginx size for the Maven Central cache, e.g. "20g"
  * @param requestLogRetention          workspace package request rows older than this are deleted (owner view)
  * @param healthCheckInterval          how often the proxies are checked (and restarted if unhealthy)
  */
@@ -41,6 +42,7 @@ public record PackageProxyProperties(
         @DefaultValue("300") int requestBurst,
         @DefaultValue("128") int connectionsPerSource,
         @DefaultValue("20g") String cratesCacheMaxSize,
+        @DefaultValue("20g") String mavenCacheMaxSize,
         @DefaultValue("30d") Duration requestLogRetention,
         @DefaultValue("30s") Duration healthCheckInterval
 ) {

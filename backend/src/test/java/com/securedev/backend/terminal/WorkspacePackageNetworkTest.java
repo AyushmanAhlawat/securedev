@@ -103,7 +103,7 @@ class WorkspacePackageNetworkTest {
                 new WorkspaceContainerSpecFactoryImpl(workspaceRuntimeProperties, TestCompanies.runtimeFolders(workspaceRuntimeProperties));
         PackageProxyProperties packageProxyProperties = new PackageProxyProperties(true, "securedev-package-gateway:1",
                 "securedev-npm-proxy:1", rootDirectory.resolve("package-store").toString(), 1.0, 268_435_456L, 1.0,
-                1_073_741_824L, 256, 50, 300, 128, "20g", Duration.ofDays(30), Duration.ofSeconds(30));
+                1_073_741_824L, 256, 50, 300, 128, "20g", "20g", Duration.ofDays(30), Duration.ofSeconds(30));
         AuditService auditService = mock(AuditService.class);
         packageProxyService = new PackageProxyServiceImpl(packageProxyProperties, fakeWorkspaceContainerRuntime,
                 workspaceContainerSpecFactory, auditService);

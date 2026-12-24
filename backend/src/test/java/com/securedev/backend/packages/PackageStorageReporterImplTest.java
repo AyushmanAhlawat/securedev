@@ -41,6 +41,6 @@ class PackageStorageReporterImplTest {
 
     private static PackageStorageReporter reporterFor(Path storageRoot) {
         return new PackageStorageReporterImpl(new PackageProxyProperties(true, "g", "n", storageRoot.toString(), 1.0, 1L,
-                1.0, 1L, 1, 50, 300, 128, "1g", Duration.ofDays(30), Duration.ofSeconds(30)));
+                1.0, 1L, 1, 50, 300, 128, "1g", "1g", Duration.ofDays(30), Duration.ofSeconds(30)));
     }
 }

@@ -13,6 +13,7 @@ final class AlertLinks {
     }
 
     static final String ANTI_LEAK_SECTION = "anti-leak";
+    static final String TESTS_SECTION = "tests";
 
     /** One section (tab) of the project page. */
     static String projectSection(Long sharedProjectId, String section) {

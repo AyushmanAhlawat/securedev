@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Feature O5: one company with a row of everything a company owns — users (every built-in role and a custom one),
  * invite, GitHub installation, project with members, workspace (with files), container, setup run, service
  * failure, package request, branch, announcement, alert, audit, sessions, editor settings, view state, anti-leak,
- * preview, build-file, toolchain and service settings. Built twice (A and B) by the isolation tests.
+ * preview, build-file, toolchain and service settings, test definition, gate mode and a test run (Feature T). Built twice (A and B) by the isolation tests.
  */
 final class TwoCompanyFixture {
 
@@ -51,7 +51,7 @@ final class TwoCompanyFixture {
                         UserAccount viewer, UserAccount customRoleUser, Long customRoleId, Long inviteId,
                         Long installationId, SharedProject project, Long ownerProjectMemberId,
                         Long developerProjectMemberId, String workspaceId, Path workspaceDirectory,
-                        Long announcementId, Long alertId, String developerSessionId,
+                        Long announcementId, Long alertId, String developerSessionId, Long testRunId,
                         Map<String, MockHttpSession> sessions) {
 
         MockHttpSession ownerSession() {
@@ -139,6 +139,9 @@ final class TwoCompanyFixture {
         sendJson(ownerSession, put("/api/v1/projects/{id}/services", projectId),
                 "{\"services\":[{\"name\":\"redis:7\"}],\"setup\":[\"echo secret-of-" + tag + "\"]}", 200);
         sendJson(ownerSession, put("/api/v1/me/editor-settings"), "{\"autosave\":false}", 200);
+        sendJson(ownerSession, put("/api/v1/projects/{id}/tests", projectId),
+                "{\"commands\":[\"echo secret-of-" + tag + "\"],\"timeoutMinutes\":7}", 200);
+        sendJson(ownerSession, put("/api/v1/projects/{id}/tests/gate-mode", projectId), "{\"mode\":\"WARN\"}", 200);
 
         // The owner's own workspace, with a file, and what running it leaves behind.
         String workspaceId = "ws-" + tag;
@@ -173,6 +176,14 @@ final class TwoCompanyFixture {
                 + "shared_project_id, workspace_id, company_id) VALUES ('main', ?, CURRENT_TIMESTAMP, ?, ?, ?, ?)",
                 "branch-" + tag, owner.getUserAccountId(), projectId, workspaceId, companyId);
 
+        // Feature T: a finished test run with its log.
+        jdbcTemplate.update("INSERT INTO workspace_test_runs (company_id, workspace_id, shared_project_id, user_account_id, "
+                + "commit_sha, clean_work_tree, definition_version, run_state, command_count, started_at, finished_at, "
+                + "test_log, log_truncated) VALUES (?, ?, ?, ?, ?, TRUE, 1, 'PASSED', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, "
+                + "FALSE)", companyId, workspaceId, projectId, owner.getUserAccountId(), "b".repeat(40), "secret-of-" + tag);
+        Long testRunId = jdbcTemplate.queryForObject("SELECT MAX(workspace_test_run_id) FROM workspace_test_runs WHERE "
+                + "workspace_id = ?", Long.class, workspaceId);
+
         // An alert to the developer, an audit entry, and the developer's session id.
         companyContext.runAs(companyId, () -> {
             alertService.raise(companyId, AlertType.ACCESS_CHANGED, Set.of(developer.getUserAccountId()), projectId,
@@ -186,7 +197,7 @@ final class TwoCompanyFixture {
 
         return new CompanyWorld(companyId, tag, owner, admin, developer, viewer, customRoleUser, customRoleId, inviteId,
                 installationId, project, ownerMemberId, developerMemberId, workspaceId, workspaceDirectory,
-                announcementId, alertId, developerSessionId, sessions);
+                announcementId, alertId, developerSessionId, testRunId, sessions);
     }
 
     /** Every row the company owns, per table (company_id columns only): must not change when the other company acts. */
