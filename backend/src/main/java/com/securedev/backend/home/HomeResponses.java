@@ -39,7 +39,12 @@ public final class HomeResponses {
     }
 
     /** No file paths, no content: what, where, who, when. */
-    public record ActivityResponse(String type, Long projectId, String projectName, String actorName, Instant occurredAt) {
+    public record ActivityResponse(Long id, String type, Long projectId, String projectName, String actorName,
+                                   Instant occurredAt) {
+    }
+
+    /** Feature M: a keyset page of recent activity (newest first). */
+    public record ActivityPageResponse(List<ActivityResponse> items, String nextCursor) {
     }
 
     public record AdminSummaryResponse(long memberCount, long pendingInvites, boolean githubConnected,

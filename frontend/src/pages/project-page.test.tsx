@@ -31,7 +31,7 @@ describe("/projects/:id per role", () => {
     openProject(meFor("DONE"), { memberCount: 3, canManageAccess: true, workspaceStatus: "RUNNING", commitsBehind: 2 }, ALL_PROJECT);
     expect(await screen.findByRole("heading", { level: 1, name: "acme/payflow" })).toBeTruthy();
     expect(tabNames()).toEqual(["Overview", "Members & folders", "Build files", "Toolchains", "Services", "Tests", "Anti-leak",
-      "Announcements", "Audit log"]);
+      "Channel", "Audit log"]);
     expect(screen.getByText("2 commits behind")).toBeTruthy();
     expect(screen.getByText("3 members")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open workspace" }).getAttribute("href")).toBe("/workspace/7");
@@ -40,16 +40,17 @@ describe("/projects/:id per role", () => {
   it("a developer with a folder sees the member sections read-only, not access or the audit log", async () => {
     openProject(meFor("DONE", { owner: false }), { myRole: "MEMBER", folder: "src" }, ["project.code.write"], {
       "GET /api/v1/projects/7/build-files": { status: 200, body: { sharedProjectId: 7, fileNames: ["package.json"], updatedAt: null } },
-      "GET /api/v1/projects/7/announcements": { status: 200, body: [] },
+      "GET /api/v1/projects/7/channel?size=10": { status: 200, body: { items: [], nextCursor: null } },
+      "GET /api/v1/messages/mutes": { status: 200, body: { projectIds: [], senderIds: [] } },
     });
     expect(await screen.findByText("Member · Folder src")).toBeTruthy();
-    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "Tests", "Anti-leak", "Announcements"]);
+    expect(tabNames()).toEqual(["Overview", "Build files", "Toolchains", "Services", "Tests", "Anti-leak", "Channel"]);
     fireEvent.click(screen.getByRole("tab", { name: "Build files" }));
     expect(await screen.findByText("package.json")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save build files" })).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Announcements" }));
-    expect(await screen.findByText("No announcements yet.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Post announcement" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Channel" }));
+    expect(await screen.findByText("No messages in this channel yet.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Post to the channel" })).toBeTruthy(); // any member may post INFO
   });
 
   it("a viewer is told the project is read-only", async () => {
@@ -98,24 +99,29 @@ describe("/projects/:id per role", () => {
 describe("project sections with edit rights", () => {
   const owner = { ...meFor("DONE"), permissions: [...OWNER_PERMISSIONS] };
 
-  it("posts an announcement with a category and deletes one after confirming", async () => {
+  it("the channel lists the project's messages, posts to it and mutes it", async () => {
     const calls = openProject(owner, {}, ALL_PROJECT, {
-      "GET /api/v1/projects/7/announcements": { status: 200, body: [{ announcementId: 4, sharedProjectId: 7, category: "BREAKING",
-        title: "API v1 removed", body: "Use v2.", createdAt: new Date().toISOString() }] },
-      "POST /api/v1/projects/7/announcements": { status: 201, body: {} },
-      "DELETE /api/v1/projects/7/announcements/4": { status: 204 },
-    }, "/projects/7?section=announcements");
+      "GET /api/v1/projects/7/channel?size=10": { status: 200, body: { items: [{ messageId: 4, level: "IMPORTANT",
+        audience: "PROJECT", projectId: 7, subject: "API v1 removed", body: "Use v2.", sender: { userId: 2, name: "Dana Owner" },
+        createdAt: new Date().toISOString(), copyLineLimit: 10, watermark: true }], nextCursor: null } },
+      "GET /api/v1/messages/mutes": { status: 200, body: { projectIds: [], senderIds: [] } },
+      "PUT /api/v1/messages/mutes/project/7": { status: 200, body: { projectIds: [7], senderIds: [] } },
+      "GET /api/v1/messages/compose-options": { status: 200, body: { companyLevels: ["INFO", "IMPORTANT", "CRITICAL"],
+        projectLevels: ["INFO", "IMPORTANT"], projects: [{ projectId: 7, name: "payflow", levels: ["INFO", "IMPORTANT"] }], recipients: [] } },
+      "POST /api/v1/messages": { status: 201, body: {} },
+    }, "/projects/7?section=channel");
     expect(await screen.findByText("API v1 removed")).toBeTruthy();
-    expect(within(screen.getByText("API v1 removed").closest("li")!).getByText("Breaking")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "v2 is out" } });
-    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "RELEASE" } });
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Read the notes." } });
-    fireEvent.click(screen.getByRole("button", { name: "Post announcement" }));
-    expect(await screen.findByText("Announcement posted.")).toBeTruthy();
-    expect(bodyOf("POST", "/api/v1/projects/7/announcements")).toEqual({ title: "v2 is out", body: "Read the notes.", category: "RELEASE" });
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete this announcement?" })).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(calls).toContain("DELETE /api/v1/projects/7/announcements/4"));
+    expect(within(screen.getByText("API v1 removed").closest("li")!).getByText("Important")).toBeTruthy();
+    expect(screen.getByTestId("watermark")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mute this channel" }));
+    await waitFor(() => expect(calls).toContain("PUT /api/v1/messages/mutes/project/7"));
+    fireEvent.click(screen.getByRole("button", { name: "Post to the channel" }));
+    const dialog = await screen.findByRole("dialog", { name: "New message" });
+    fireEvent.change(await within(dialog).findByLabelText("Subject"), { target: { value: "v2 is out" } });
+    fireEvent.change(within(dialog).getByLabelText("Level"), { target: { value: "IMPORTANT" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls).toContain("POST /api/v1/messages"));
+    expect(bodyOf("POST", "/api/v1/messages")).toEqual({ level: "IMPORTANT", audience: "PROJECT", projectId: 7, subject: "v2 is out" });
   });
 
   it("switches app preview and saves build files", async () => {

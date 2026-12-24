@@ -212,7 +212,7 @@ class ProfileApiTest {
         assertNull(githubIdOf(member));
         mockMvc.perform(get("/api/v1/me/profile").session(session)).andExpect(jsonPath("$.githubLogin").doesNotExist());
         assertEquals(1, auditCount("GITHUB_IDENTITY_UNLINKED"));
-        assertEquals(List.of("GITHUB_IDENTITY_UNLINKED WARNING /settings/profile"), jdbcTemplate.queryForList(
+        assertEquals(List.of("GITHUB_IDENTITY_UNLINKED IMPORTANT /settings/profile"), jdbcTemplate.queryForList(
                 "SELECT CONCAT(alert_type, ' ', severity, ' ', link_route) FROM user_alerts WHERE recipient_user_account_id = ? "
                         + "AND alert_type = 'GITHUB_IDENTITY_UNLINKED'", String.class, member.getUserAccountId()));
 

@@ -45,7 +45,20 @@ class IndexReviewMysqlTest {
             statement.execute("SET FOREIGN_KEY_CHECKS = 0");
             seed(connection, "audit_events", 300_000, Map.of("audit_event_type", "ELT(1 + n % 4, 'FILE_SAVED', "
                     + "'COMMIT_CREATED', 'BRANCH_PUSHED', 'LOGIN_SUCCEEDED')", "occurred_at", "NOW(6) - INTERVAL n SECOND"));
-            seed(connection, "user_alerts", 100_000, Map.of("created_at", "NOW(6) - INTERVAL n SECOND",
+            // Heavy users, as in a real company: project 7's channel (company 7), member 9's sent messages and the
+            // conversation 9:12 (company 9) each hold ~20,000 rows; the rest is spread thin.
+            seed(connection, "messages", 100_000, Map.of(
+                    "company_id", "IF(n % 5 = 0, 7, IF(n % 5 IN (1, 2), 9, 1 + n % 20))",
+                    "shared_project_id", "IF(n % 5 = 0, 7, 1 + n % 200)",
+                    "sender_user_account_id", "IF(n % 5 = 1, 9, 1 + n % 500)",
+                    "message_level", "ELT(1 + n % 3, 'INFO', 'IMPORTANT', 'CRITICAL')",
+                    "audience_kind", "IF(n % 5 = 0, 'PROJECT', ELT(1 + n % 3, 'PROJECT', 'USERS', 'COMPANY'))",
+                    "direct_key", "IF(n % 5 = 2, '9:12', CONCAT(1 + n % 50, ':', 51 + n % 40))",
+                    "created_at", "NOW(6) - INTERVAL n SECOND"));
+            // Member 9 (company 9) has a big inbox (~20,000 rows), as an active member after months of use.
+            seed(connection, "user_alerts", 100_000, Map.of("company_id", "IF(n % 5 = 0, 9, 1 + n % 20)",
+                    "recipient_user_account_id", "IF(n % 5 = 0, 9, 1 + n % 500)",
+                    "severity", "ELT(1 + n % 3, 'INFO', 'IMPORTANT', 'CRITICAL')", "created_at", "NOW(6) - INTERVAL n SECOND",
                     "read_at", "IF(n % 3 = 0, NULL, NOW(6))"));
             seed(connection, "workspace_package_requests", 100_000, Map.of("package_name", "CONCAT('pkg-', n)",
                     "last_seen_at", "NOW(6) - INTERVAL n SECOND"));
@@ -54,7 +67,7 @@ class IndexReviewMysqlTest {
                     "IF(n % 2 = 0, NULL, NOW(6))", "last_seen_at", "NOW(6) - INTERVAL n SECOND"));
             seed(connection, "workspace_view_states", 20_000, Map.of("workspace_id", "CONCAT('ws-', n % " + WORKSPACES + ")",
                     "user_account_id", "1 + FLOOR(n / " + WORKSPACES + ")"));
-            for (String table : List.of("audit_events", "user_alerts", "workspace_package_requests", "workspace_test_runs",
+            for (String table : List.of("audit_events", "user_alerts", "messages", "workspace_package_requests", "workspace_test_runs",
                     "user_sessions", "workspace_view_states")) {
                 statement.execute("ANALYZE TABLE " + table);
             }
@@ -77,14 +90,25 @@ class IndexReviewMysqlTest {
         usesIndex("audit_events", "SELECT * FROM audit_events WHERE company_id = 3 AND shared_project_id = 7 "
                 + "ORDER BY occurred_at DESC LIMIT 50", true);
         usesIndex("audit_events", "SELECT * FROM audit_events WHERE company_id = 3 AND actor_user_account_id = 9 "
-                + "AND audit_event_type IN " + types + " ORDER BY occurred_at DESC LIMIT 10", true);
+                + "AND audit_event_type IN " + types + " AND audit_event_id < 250000 ORDER BY audit_event_id DESC LIMIT 11", true);
         usesIndex("audit_events", "SELECT * FROM audit_events WHERE company_id = 3 AND shared_project_id IN (7, 27, 47) "
-                + "AND audit_event_type IN " + types + " ORDER BY occurred_at DESC LIMIT 10", false);
+                + "AND audit_event_type IN " + types + " AND audit_event_id < 250000 ORDER BY audit_event_id DESC LIMIT 11", false);
+        // Feature M: the inbox (all and per tab), unread counts per level, the project channel, sent, a conversation.
+        usesIndex("user_alerts", "SELECT * FROM user_alerts WHERE company_id = 9 AND recipient_user_account_id = 9 "
+                + "AND alert_id < 90000 AND severity IN ('IMPORTANT') ORDER BY alert_id DESC LIMIT 11", true);
+        usesIndex("user_alerts", "SELECT severity, COUNT(*) FROM user_alerts WHERE company_id = 9 "
+                + "AND recipient_user_account_id = 9 AND read_at IS NULL GROUP BY severity", false);
+        usesIndex("messages", "SELECT * FROM messages WHERE company_id = 7 AND shared_project_id = 7 "
+                + "AND audience_kind = 'PROJECT' AND message_id < 90000 ORDER BY message_id DESC LIMIT 11", true);
+        usesIndex("messages", "SELECT * FROM messages WHERE company_id = 9 AND sender_user_account_id = 9 "
+                + "AND message_id < 90000 ORDER BY message_id DESC LIMIT 11", true);
+        usesIndex("messages", "SELECT * FROM messages WHERE company_id = 9 AND direct_key = '9:12' "
+                + "AND message_id < 90000 ORDER BY message_id DESC LIMIT 11", true);
         usesIndex("audit_events", "SELECT audit_event_id FROM audit_events WHERE occurred_at < NOW(6) - INTERVAL 3 DAY", false);
-        // Alerts: page, unread count, retention.
-        usesIndex("user_alerts", "SELECT * FROM user_alerts WHERE company_id = 3 AND recipient_user_account_id = 9 "
-                + "AND alert_id < 90000 AND severity IN ('INFO', 'WARNING', 'CRITICAL') ORDER BY alert_id DESC LIMIT 50", true);
-        usesIndex("user_alerts", "SELECT COUNT(*) FROM user_alerts WHERE company_id = 3 AND recipient_user_account_id = 9 "
+        // Alerts: page, unread count, retention. (Seed: recipient r belongs to company r % 20, so 9 is in company 9.)
+        usesIndex("user_alerts", "SELECT * FROM user_alerts WHERE company_id = 9 AND recipient_user_account_id = 9 "
+                + "AND alert_id < 90000 AND severity IN ('INFO', 'IMPORTANT', 'CRITICAL') ORDER BY alert_id DESC LIMIT 50", true);
+        usesIndex("user_alerts", "SELECT COUNT(*) FROM user_alerts WHERE company_id = 9 AND recipient_user_account_id = 9 "
                 + "AND read_at IS NULL", false);
         usesIndex("user_alerts", "SELECT alert_id FROM user_alerts WHERE created_at < NOW(6) - INTERVAL 1 DAY", false);
         // Package requests: project list, retention (every minute).

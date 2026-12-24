@@ -13,7 +13,7 @@ export const PROJECT_SECTIONS = [
   { id: "services", label: "Services", needsMembership: true, permission: null },
   { id: "tests", label: "Tests", needsMembership: true, permission: null },
   { id: "anti-leak", label: "Anti-leak", needsMembership: true, permission: null },
-  { id: "announcements", label: "Announcements", needsMembership: true, permission: null },
+  { id: "channel", label: "Channel", needsMembership: true, permission: null },
   { id: "audit", label: "Audit log", needsMembership: true, permission: PERMISSIONS.auditView },
 ] as const;
 
@@ -151,23 +151,8 @@ export const PROJECT_COPY = {
     turnOff: "Turn off",
     saving: "Saving…",
   },
-  announcements: {
-    body: "Short notes for everyone in the project. They show under Updates on Home.",
-    empty: "No announcements yet.",
-    title: "Title",
-    text: "Message",
-    category: "Category",
-    post: "Post announcement",
-    posting: "Posting…",
-    posted: "Announcement posted.",
-    delete: "Delete",
-    confirmDeleteTitle: "Delete this announcement?",
-    confirmDeleteBody: "It disappears from everyone's updates.",
-    categories: [
-      { value: "NOTICE", label: "Notice" },
-      { value: "RELEASE", label: "Release" },
-      { value: "BREAKING", label: "Breaking" },
-    ],
+  channel: {
+    body: "Messages to everyone in this project. Members post INFO; IMPORTANT needs messages.important.",
   },
   audit: {
     body: "What happened in this project, newest first (latest 50).",

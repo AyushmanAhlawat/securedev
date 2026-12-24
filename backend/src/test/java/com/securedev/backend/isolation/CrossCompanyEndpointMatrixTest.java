@@ -58,7 +58,7 @@ class CrossCompanyEndpointMatrixTest {
     private static final Path ROOT = TwoCompanyFixture.createRootDirectory();
     private static final String MISSING_NUMBER = "987654321";
 
-    /** How an endpoint is checked. Templates use {P} project, {W} workspace, {M} project member, {N} announcement,
+    /** How an endpoint is checked. Templates use {P} project, {W} workspace, {M} project member, {N} project message,
      *  {U} user, {R} custom role, {I} invite, {S} session, {L} alert, {T} installation, {X} test run, {RO}/{RN}
      *  repository owner and name — B's, or ids that do not exist; {aP}/{aU}/{aW} are A's own project, user, workspace. */
     private sealed interface Probe permits Foreign, ForeignInBody, Own, Open {
@@ -103,11 +103,24 @@ class CrossCompanyEndpointMatrixTest {
                     "PUT /api/v1/projects/{aP}/members/{M} {\"sharedFolderPath\":\"docs\"}")),
             Map.entry("DELETE /api/v1/projects/{sharedProjectId}/members/{projectMemberId}", foreign(
                     "DELETE " + P + "/members/{M}", "DELETE /api/v1/projects/{aP}/members/{M}")),
-            Map.entry("GET /api/v1/projects/{sharedProjectId}/announcements", foreign("GET " + P + "/announcements")),
-            Map.entry("POST /api/v1/projects/{sharedProjectId}/announcements", foreign(
-                    "POST " + P + "/announcements {\"title\":\"t\",\"body\":\"b\",\"category\":\"NOTICE\"}")),
-            Map.entry("DELETE /api/v1/projects/{sharedProjectId}/announcements/{announcementId}", foreign(
-                    "DELETE " + P + "/announcements/{N}", "DELETE /api/v1/projects/{aP}/announcements/{N}")),
+            // ---------- Feature M: messages ({N} = B's project message, {L} = B's inbox row) ----------
+            Map.entry("POST /api/v1/messages", foreign(
+                    "POST /api/v1/messages {\"level\":\"INFO\",\"audience\":\"PROJECT\",\"projectId\":{P},\"subject\":\"s\"}",
+                    "POST /api/v1/messages {\"level\":\"INFO\",\"audience\":\"USERS\",\"userIds\":[{U}],\"subject\":\"s\"}",
+                    "POST /api/v1/messages {\"level\":\"INFO\",\"subject\":\"s\",\"replyToMessageId\":{N}}")),
+            Map.entry("GET /api/v1/messages/inbox", new Own("GET /api/v1/messages/inbox")),
+            Map.entry("GET /api/v1/messages/sent", new Own("GET /api/v1/messages/sent")),
+            Map.entry("GET /api/v1/messages/unread-counts", new Own("GET /api/v1/messages/unread-counts")),
+            Map.entry("POST /api/v1/messages/inbox/read", new Own("POST /api/v1/messages/inbox/read")),
+            Map.entry("POST /api/v1/messages/inbox/{itemId}/read", foreign("POST /api/v1/messages/inbox/{L}/read")),
+            Map.entry("GET /api/v1/messages/compose-options", new Own("GET /api/v1/messages/compose-options")),
+            Map.entry("GET /api/v1/messages/conversations/{userId}", foreign("GET /api/v1/messages/conversations/{U}")),
+            Map.entry("GET /api/v1/projects/{projectId}/channel", foreign("GET " + P + "/channel")),
+            Map.entry("GET /api/v1/messages/mutes", new Own("GET /api/v1/messages/mutes")),
+            Map.entry("PUT /api/v1/messages/mutes/{kind}/{targetId}", foreign(
+                    "PUT /api/v1/messages/mutes/project/{P}", "PUT /api/v1/messages/mutes/sender/{U}")),
+            Map.entry("DELETE /api/v1/messages/mutes/{kind}/{targetId}", foreign(
+                    "DELETE /api/v1/messages/mutes/project/{P}", "DELETE /api/v1/messages/mutes/sender/{U}")),
             Map.entry("GET /api/v1/projects/{sharedProjectId}/anti-leak-settings", foreign("GET " + P + "/anti-leak-settings")),
             Map.entry("PUT /api/v1/projects/{sharedProjectId}/anti-leak-settings", foreign(
                     "PUT " + P + "/anti-leak-settings {\"copyLineLimit\":200,\"watermarkEnabled\":false}")),
@@ -215,6 +228,7 @@ class CrossCompanyEndpointMatrixTest {
             Map.entry("POST /api/v1/me/sessions/end-others", new Own("POST /api/v1/me/sessions/end-others")),
             // ---------- company, home, settings, onboarding ----------
             Map.entry("GET /api/v1/home", new Own("GET /api/v1/home")),
+            Map.entry("GET /api/v1/home/activity", new Own("GET /api/v1/home/activity?scope=TEAM")),
             Map.entry("GET /api/v1/company", new Own("GET /api/v1/company")),
             Map.entry("PUT /api/v1/company", new Own("PUT /api/v1/company {\"name\":\"Company A\",\"businessType\":\"SOFTWARE_AGENCY\","
                     + "\"country\":\"IN\",\"timeZone\":\"Asia/Kolkata\",\"teamSize\":\"6-20\"}")),

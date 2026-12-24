@@ -128,7 +128,6 @@ public class UserNotificationFeedServiceImpl implements UserNotificationFeedServ
                 projectNotification.getProjectNotificationId(),
                 projectNotification.getSharedProjectId(),
                 projectNotification.getNotificationType().name(),
-                projectNotification.getCategory() == null ? null : projectNotification.getCategory().name(),
                 projectNotification.getTitle(),
                 defaultBranchUpdate ? null : projectNotification.getBody(),
                 projectNotification.getCommitCount(),

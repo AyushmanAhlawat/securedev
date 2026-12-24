@@ -1,6 +1,9 @@
 // Text for the signed-in home page, alerts and the bell.
 
 export const HOME_COPY = {
+  listLabel: "List",
+  loadMore: "Load more",
+  loadingMore: "Loading…",
   title: "Home",
   loading: "Loading your home…",
   retry: "Try again",
@@ -35,16 +38,16 @@ export const HOME_COPY = {
     tab: "Updates",
     empty: "No updates from your projects yet.",
     markAllRead: "Mark all read",
-    categories: { BREAKING: "Breaking", RELEASE: "Release", NOTICE: "Notice" } as Record<string, string>,
     defaultBranch: "Default branch",
     changedFiles: (inFolder: number | null, total: number | null) =>
       total === null ? "" : inFolder !== null && inFolder !== total ? `${inFolder} of ${total} files in your folder` : `${total} files changed`,
   },
   alerts: {
-    tab: "Alerts",
+    tab: "Inbox",
+    markRead: "Mark read",
     empty: "No alerts. You'll see changes to your access, sign-ins and project problems here.",
     markAllRead: "Mark all read",
-    seeAll: "See all alerts",
+    seeAll: "Open the inbox",
   },
   activity: {
     title: "Recent activity",
@@ -72,20 +75,11 @@ export const HOME_COPY = {
   },
 };
 
+/** The header bell (Feature M: it shows the inbox). */
 export const ALERTS_COPY = {
-  title: "Alerts",
-  subtitle: "Everything SecureDev told you in the last 90 days.",
-  loading: "Loading alerts…",
-  empty: "No alerts match.",
-  bell: (count: number) => (count === 0 ? "Alerts, none unread" : `Alerts, ${count} unread`),
-  bellTitle: "Alerts",
-  markRead: "Mark read",
-  markAllRead: "Mark all read",
-  loadMore: "Load more",
-  unreadOnly: "Unread only",
-  severityAll: "All",
-  severities: { INFO: "Info", WARNING: "Warning", CRITICAL: "Critical" } as Record<string, string>,
-  open: "Open",
+  loading: "Loading…",
+  bell: (count: number) => (count === 0 ? "Inbox, none unread" : `Inbox, ${count} unread`),
+  bellTitle: "Inbox",
 };
 
 /** Relative time for lists ("5 min ago"); dates after a week. */

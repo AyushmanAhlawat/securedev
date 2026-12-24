@@ -8,14 +8,27 @@ import java.util.List;
 /** Database access for AuditEvent. Used only by AuditServiceImpl. */
 public interface AuditEventRepository extends TenantRepository<AuditEvent, Long> {
 
-    /** Home dashboard: my own recent actions of these kinds. */
-    List<AuditEvent> findByCompanyIdAndActorUserAccountIdAndAuditEventTypeInOrderByOccurredAtDesc(
-            Long companyId, Long actorUserAccountId, java.util.Collection<AuditEventType> auditEventTypes, Pageable pageable);
+    /** Feature M: Home "my recent actions" as a keyset page (newest first, id below the cursor). */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT a FROM AuditEvent a WHERE a.companyId = :companyId AND a.actorUserAccountId = :actor
+              AND a.auditEventType IN :types AND (:cursor IS NULL OR a.auditEventId < :cursor)
+            ORDER BY a.auditEventId DESC
+            """)
+    List<AuditEvent> findMyActivityPage(@org.springframework.data.repository.query.Param("companyId") Long companyId,
+                                        @org.springframework.data.repository.query.Param("actor") Long actor,
+                                        @org.springframework.data.repository.query.Param("types") java.util.Collection<AuditEventType> types,
+                                        @org.springframework.data.repository.query.Param("cursor") Long cursor, Pageable pageable);
 
-    /** Home dashboard: the team's recent actions of these kinds in these projects. */
-    List<AuditEvent> findByCompanyIdAndSharedProjectIdInAndAuditEventTypeInOrderByOccurredAtDesc(
-            Long companyId, java.util.Collection<Long> sharedProjectIds, java.util.Collection<AuditEventType> auditEventTypes,
-            Pageable pageable);
+    /** Feature M: the team's actions in these projects as a keyset page. */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT a FROM AuditEvent a WHERE a.companyId = :companyId AND a.sharedProjectId IN :projects
+              AND a.auditEventType IN :types AND (:cursor IS NULL OR a.auditEventId < :cursor)
+            ORDER BY a.auditEventId DESC
+            """)
+    List<AuditEvent> findTeamActivityPage(@org.springframework.data.repository.query.Param("companyId") Long companyId,
+                                          @org.springframework.data.repository.query.Param("projects") java.util.Collection<Long> projects,
+                                          @org.springframework.data.repository.query.Param("types") java.util.Collection<AuditEventType> types,
+                                          @org.springframework.data.repository.query.Param("cursor") Long cursor, Pageable pageable);
 
     /** Newest first; Pageable limits how many rows come back. */
     List<AuditEvent> findByCompanyIdAndSharedProjectIdOrderByOccurredAtDesc(Long companyId, Long sharedProjectId,

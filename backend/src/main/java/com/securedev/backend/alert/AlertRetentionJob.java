@@ -5,7 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Alerts are kept 90 days (daily at 03:45). */
+/** System alerts are kept securedev.alerts.retention, 90 days by default (daily at 03:45). */
 @Component
 public class AlertRetentionJob {
 
@@ -21,7 +21,7 @@ public class AlertRetentionJob {
     public void deleteExpiredAlerts() {
         int deleted = alertService.deleteExpired();
         if (deleted > 0) {
-            LOGGER.info("Deleted {} alert(s) older than 90 days", deleted);
+            LOGGER.info("Deleted {} system alert(s) past their retention", deleted);
         }
     }
 }

@@ -97,6 +97,18 @@ public class PermissionServiceImpl implements PermissionService {
         return isInCompany(userAccount) && userAccount.getCompanyRole() == CompanyRole.OWNER;
     }
 
+    @Override
+    public RoleRank rankOf(UserAccount userAccount) {
+        return switch (userAccount.getCompanyRole()) {
+            case OWNER -> RoleRank.OWNER;
+            case ADMIN -> RoleRank.ADMIN;
+            case DEVELOPER -> RoleRank.DEVELOPER;
+            case VIEWER -> RoleRank.VIEWER;
+            case CUSTOM -> customRoleRepository.findByCompanyIdAndCustomRoleId(userAccount.getCompanyId(),
+                    userAccount.getCustomRoleId()).map(CustomRole::rank).orElse(RoleRank.VIEWER);
+        };
+    }
+
     /** ACTIVE, or INVITED (pre-O accounts still signing in with GitHub until they accept their invite); not REMOVED. */
     private static boolean isInCompany(UserAccount userAccount) {
         return userAccount != null && userAccount.getUserStatus() != UserAccountStatus.REMOVED;

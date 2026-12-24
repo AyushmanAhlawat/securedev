@@ -32,6 +32,6 @@ public interface AlertService {
 
     UnreadAlertCountResponse markAllRead();
 
-    /** Retention: alerts older than 90 days go. */
+    /** Retention: system alerts older than securedev.alerts.retention (90 days) go. */
     int deleteExpired();
 }

@@ -53,7 +53,7 @@ class ProjectOverviewApiTest {
             new Section("/toolchains", true, null),
             new Section("/services", true, null),
             new Section("/preview-settings", true, null),
-            new Section("/announcements", true, null),
+            new Section("/channel", true, null),
             new Section("/anti-leak-settings", true, null),
             new Section("/tests", true, null),
             new Section("/audit-events", true, "audit.view"));

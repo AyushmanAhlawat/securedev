@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 /* secureDev themes. Switch with <html data-theme="midnight-teal | graphite-amber | paper-blue">.
    Same tokens as the dashboard and workspace (IDE) templates. */

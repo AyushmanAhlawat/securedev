@@ -36,4 +36,7 @@ public interface PermissionService {
     boolean mayGrant(UserAccount granter, Set<Permission> permissions);
 
     boolean isOwner(UserAccount userAccount);
+
+    /** Feature M: OWNER > ADMIN > DEVELOPER > VIEWER; a custom role's rank comes from its row. */
+    RoleRank rankOf(UserAccount userAccount);
 }

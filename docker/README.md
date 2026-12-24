@@ -105,6 +105,11 @@ Networks (created by SecureDev, labelled `managed-by=securedev`):
 
 Workspace containers never share a network, and have no route anywhere but the gateway.
 
+**Pinned package layer (24 Dec, go-live rule):** both gateway Dockerfiles install the packages Trivy flagged at
+exact versions (nginx 1.30.9-r1 + modules from nginx.org's Alpine repository, the rest from Alpine 3.24 main), then
+remove the nginx.org repository line. Remove the layer once the pinned upstream base ships the fixes. Both images
+were rebuilt: the gateway containers are recreated on the next start of SecureDev.
+
 **J1.8 (24 Dec):** `nginx.conf` now has `stream { include /var/cache/securedev-gateway/egress/*.conf; }`. With the
 installer egress restricted (production), SecureDev writes `egress/installer-egress.conf` into the gateway's storage:
 port 443 passes TLS through unchanged (`ssl_preread`, nothing decrypted) to the allow-listed host names only, and only

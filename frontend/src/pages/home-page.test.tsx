@@ -8,19 +8,25 @@ afterEach(cleanup);
 
 const TEAM = [{ userAccountId: 1 }, { userAccountId: 4, displayName: "Tess Teammate", email: null, githubLogin: null,
   role: "DEVELOPER", customRoleId: null, roleName: "Developer", status: "ACTIVE", lastSignInAt: null, projectCount: 0, you: false }];
-const ALERT = { alertId: 11, type: "ACCESS_CHANGED", severity: "WARNING", title: "Your role is now Viewer", body: null,
-  link: "/home", projectId: null, createdAt: new Date().toISOString(), read: false };
-const UPDATE = { id: 21, sharedProjectId: 7, type: "ANNOUNCEMENT", category: "RELEASE", title: "v2 is out", body: "Read the notes.",
-  commitCount: null, totalChangedFiles: null, changedFilesInYourFolder: null, createdAt: new Date().toISOString(), read: false };
+const ALERT = { itemId: 11, kind: "SYSTEM", level: "IMPORTANT", title: "Your role is now Viewer", body: null, link: "/home",
+  projectId: null, messageId: null, sender: null, audience: null, createdAt: new Date().toISOString(), read: false,
+  copyLineLimit: null, watermark: null };
+const UPDATE = { id: 21, sharedProjectId: 7, type: "MAIN_UPDATED", title: "v2 is out", body: null,
+  commitCount: 3, totalChangedFiles: 7, changedFilesInYourFolder: 7, createdAt: new Date().toISOString(), read: false };
+const page = (items: unknown[]) => ({ status: 200, body: { items, nextCursor: null } });
 
 function openHome(me: ReturnType<typeof meFor>, home: Record<string, unknown>, extra: Record<string, unknown> = {}, path = "/home") {
+  // Every Home list is a paginated list on its own endpoint (first page of 10); the answers mirror GET /api/v1/home.
   const calls = fakeApi({
+    "GET /api/v1/home/activity?scope=MINE&size=10": page((home.myActivity as unknown[]) ?? []),
+    "GET /api/v1/home/activity?scope=TEAM&size=10": page((home.teamActivity as unknown[] | null) ?? []),
+    "GET /api/v1/me/notifications?limit=10": { status: 200, body: { items: home.updates ?? [], nextBeforeId: null } },
     "/api/v1/me": { status: 200, body: me },
     "/api/v1/auth/csrf": { status: 204 },
     "GET /api/v1/home": { status: 200, body: home },
     "GET /api/v1/members": { status: 200, body: TEAM },
     "GET /api/v1/invites": { status: 200, body: [] },
-    "/api/v1/me/alerts/unread-count": { status: 200, body: { unreadCount: 1 } },
+    "/api/v1/messages/unread-counts": { status: 200, body: { all: 1, critical: 0, important: 1, info: 0 } },
     ...(extra as Record<string, { status: number; body?: unknown }>),
   });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -39,20 +45,20 @@ describe("Home per role", () => {
       projects: [homeProject({ canManageAccess: true, memberCount: 3, unreadUpdates: 1 }),
         homeProject({ projectId: 8, name: "acme/docs", canManageAccess: true, memberCount: 2 })],
       updates: [UPDATE], unreadUpdates: 1,
-      myActivity: [{ type: "PULL_REQUEST_OPENED", projectId: 8, projectName: "acme/docs", actorName: null, occurredAt: new Date().toISOString() }],
-      teamActivity: [{ type: "COMMIT_CREATED", projectId: 7, projectName: "acme/payflow", actorName: "Tess Teammate", occurredAt: new Date().toISOString() }],
+      myActivity: [{ id: 1, type: "PULL_REQUEST_OPENED", projectId: 8, projectName: "acme/docs", actorName: null, occurredAt: new Date().toISOString() }],
+      teamActivity: [{ id: 2, type: "COMMIT_CREATED", projectId: 7, projectName: "acme/payflow", actorName: "Tess Teammate", occurredAt: new Date().toISOString() }],
       admin: { memberCount: 5, pendingInvites: 2, githubConnected: true, projectCount: 2 },
     }));
     expect((await screen.findAllByText("acme/docs")).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Manage access" })).toHaveLength(2);
     expect(screen.getByText(/no workspace · 3 members/)).toBeTruthy();
-    expect(screen.getByText("v2 is out")).toBeTruthy();
-    expect(screen.getByText("Release")).toBeTruthy();
+    expect(await screen.findByText("v2 is out")).toBeTruthy();
+    expect(screen.getByText("Default branch")).toBeTruthy();
     expect(screen.getByText("5 members")).toBeTruthy();
     expect(screen.getByText("2 invites pending")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Team" }));
-    expect(screen.getByText("Tess Teammate")).toBeTruthy();
+    expect(await screen.findByText("Tess Teammate")).toBeTruthy();
   });
 
   it("an admin who is in no project sees them marked 'not a member' and may manage their access", async () => {
@@ -68,12 +74,12 @@ describe("Home per role", () => {
     const { calls } = openHome(developerMe, homeFor({
       resume: { workspaceId: "ws-1", projectId: 7, projectName: "acme/payflow", workspaceStatus: "RUNNING", lastActiveAt: new Date().toISOString() },
       projects: [homeProject({ myRole: "MEMBER", folder: "src", workspaceId: "ws-1", workspaceStatus: "RUNNING", commitsBehind: 2 })],
-      myActivity: [{ type: "COMMIT_CREATED", projectId: 7, projectName: "acme/payflow", actorName: null, occurredAt: new Date().toISOString() }],
+      myActivity: [{ id: 3, type: "COMMIT_CREATED", projectId: 7, projectName: "acme/payflow", actorName: null, occurredAt: new Date().toISOString() }],
     }));
     expect(await screen.findByRole("region", { name: "Resume where you left off" })).toBeTruthy();
     expect(screen.getByText("src")).toBeTruthy();
     expect(screen.getByText(/running · 2 commits behind/)).toBeTruthy();
-    expect(screen.getByText("committed")).toBeTruthy();
+    expect(await screen.findByText("committed")).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Team" })).toBeNull();
     expect(screen.queryByText("Team")).toBeNull();
     expect(screen.queryByRole("button", { name: "Manage access" })).toBeNull();
@@ -83,8 +89,8 @@ describe("Home per role", () => {
   it("a viewer's project is marked read-only and their empty sections explain themselves", async () => {
     openHome(viewerMe, homeFor({ projects: [homeProject({ myRole: "MEMBER", readOnly: true })] }));
     expect(await screen.findByText("read-only")).toBeTruthy();
-    expect(screen.getByText(/Nothing yet. Your commits/)).toBeTruthy();
-    expect(screen.getByText("No updates from your projects yet.")).toBeTruthy();
+    expect(await screen.findByText(/Nothing yet. Your commits/)).toBeTruthy();
+    expect(await screen.findByText("No updates from your projects yet.")).toBeTruthy();
   });
 
   it("a custom auditor gets the team tab but no admin cards", async () => {
@@ -111,47 +117,37 @@ describe("updates and alerts", () => {
     expect(bodyOf("POST", "/api/v1/me/notifications/read")).toEqual({ upToId: 21 });
   });
 
-  it("the alerts tab lists alerts and marks one read", async () => {
+  it("the inbox tab lists alerts and messages and marks one read", async () => {
     const { calls } = openHome(developerMe, homeFor({ unreadAlerts: 1 }), {
-      "GET /api/v1/me/alerts?limit=10": { status: 200, body: { items: [ALERT], nextBeforeId: null } },
-      "POST /api/v1/me/alerts/11/read": { status: 200, body: { unreadCount: 0 } },
+      "GET /api/v1/messages/inbox?tab=ALL&size=10": page([ALERT]),
+      "POST /api/v1/messages/inbox/11/read": { status: 200, body: { all: 0, critical: 0, important: 0, info: 0 } },
     });
-    fireEvent.click(await screen.findByRole("tab", { name: /Alerts/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /Inbox/ }));
     expect(await screen.findByText("Your role is now Viewer")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Your role is now Viewer" }).getAttribute("href")).toBe("/home");
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
-    await waitFor(() => expect(calls).toContain("POST /api/v1/me/alerts/11/read"));
+    await waitFor(() => expect(calls).toContain("POST /api/v1/messages/inbox/11/read"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Mark read" })).toBeNull());
   });
 
-  it("the bell shows the unread count and the latest alerts, with a way to all of them", async () => {
-    openHome(developerMe, homeFor(), {
-      "GET /api/v1/me/alerts?limit=5": { status: 200, body: { items: [ALERT], nextBeforeId: null } },
-    });
-    const bell = await screen.findByRole("button", { name: "Alerts, 1 unread" });
+  it("the bell shows the inbox's unread count and its latest items, with a way to the inbox", async () => {
+    openHome(developerMe, homeFor(), { "GET /api/v1/messages/inbox?tab=ALL&size=5": page([ALERT]) });
+    const bell = await screen.findByRole("button", { name: "Inbox, 1 unread" });
     fireEvent.click(bell);
-    const dropdown = await screen.findByRole("dialog", { name: "Alerts" });
+    const dropdown = await screen.findByRole("dialog", { name: "Inbox" });
     expect(await within(dropdown).findByText("Your role is now Viewer")).toBeTruthy();
-    expect(within(dropdown).getByRole("link", { name: "See all alerts" }).getAttribute("href")).toBe("/alerts");
+    expect(within(dropdown).getByRole("link", { name: "Open the inbox" }).getAttribute("href")).toBe("/inbox");
   });
 
-  it("/alerts filters by severity and unread, pages back and marks all read", async () => {
-    const { calls } = openHome(developerMe, homeFor(), {
-      "GET /api/v1/me/alerts?limit=30": { status: 200, body: { items: [ALERT], nextBeforeId: 11 } },
-      "GET /api/v1/me/alerts?beforeId=11&limit=30": { status: 200, body: { items: [{ ...ALERT, alertId: 9, title: "Older" }], nextBeforeId: null } },
-      "GET /api/v1/me/alerts?limit=30&severity=CRITICAL": { status: 200, body: { items: [], nextBeforeId: null } },
-      "GET /api/v1/me/alerts?limit=30&unreadOnly=true&severity=CRITICAL": { status: 200, body: { items: [], nextBeforeId: null } },
-      "POST /api/v1/me/alerts/read-all": { status: 200, body: { unreadCount: 0 } },
+  it("/alerts opens the inbox (system alerts are part of it)", async () => {
+    const { router } = openHome(developerMe, homeFor(), {
+      "GET /api/v1/messages/inbox?tab=ALL&size=10": page([ALERT]),
+      "GET /api/v1/messages/compose-options": { status: 200, body: { companyLevels: [], projectLevels: ["INFO"], projects: [], recipients: [] } },
+      "GET /api/v1/messages/mutes": { status: 200, body: { projectIds: [], senderIds: [] } },
     }, "/alerts");
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
     expect(await screen.findByText("Your role is now Viewer")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    expect(await screen.findByText("Older")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
-    await waitFor(() => expect(calls).toContain("POST /api/v1/me/alerts/read-all"));
-    fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "CRITICAL" } });
-    expect(await screen.findByText("No alerts match.")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Unread only"));
-    await waitFor(() => expect(calls).toContain("GET /api/v1/me/alerts?limit=30&unreadOnly=true&severity=CRITICAL"));
+    expect(router.state.location.pathname).toBe("/inbox");
   });
 });
 

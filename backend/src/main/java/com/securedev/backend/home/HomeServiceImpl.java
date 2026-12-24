@@ -62,7 +62,9 @@ public class HomeServiceImpl implements HomeService {
     static final Set<AuditEventType> ACTIVITY_TYPES = EnumSet.of(AuditEventType.WORKSPACE_OPENED,
             AuditEventType.COMMIT_CREATED, AuditEventType.BRANCH_PUSHED, AuditEventType.PULL_REQUEST_OPENED,
             AuditEventType.WORKSPACE_SETUP_RERUN_REQUESTED, AuditEventType.TEST_RUN_PASSED, AuditEventType.TEST_RUN_FAILED);
-    static final int ACTIVITY_ROWS = 15;
+    static final int ACTIVITY_ROWS = 10;
+    static final int ACTIVITY_PAGE = 10;
+    static final int MAX_ACTIVITY_PAGE = 50;
     static final int UPDATE_ROWS = 10;
     /** Commits behind is a local git read per workspace; Home asks for at most this many. */
     static final int MAX_SYNC_CHECKS = 10;
@@ -109,6 +111,63 @@ public class HomeServiceImpl implements HomeService {
         this.inviteRepository = inviteRepository;
         this.githubInstallationRepository = githubInstallationRepository;
         this.clock = Clock.systemUTC();
+    }
+
+    @Override
+    public HomeResponses.ActivityPageResponse activityPage(String scope, String cursor, Integer size) {
+        UserAccount me = currentUserProvider.getCurrentUserAccount();
+        Long companyId = me.getCompanyId();
+        boolean team = "TEAM".equalsIgnoreCase(scope);
+        if (!team && !"MINE".equalsIgnoreCase(scope)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid scope");
+        }
+        int pageSize = size == null ? ACTIVITY_PAGE : Math.max(1, Math.min(size, MAX_ACTIVITY_PAGE));
+        Long before = parseCursor(cursor);
+        boolean managesAllProjects = permissionService.permissionsOf(me).contains(Permission.PROJECTS_MANAGE);
+        Map<Long, ProjectAccessGrant> grants = projectAccessPolicy.listProjectAccessGrantsOfUser(me.getUserAccountId())
+                .stream().collect(Collectors.toMap(ProjectAccessGrant::sharedProjectId, Function.identity(), (a, b) -> a));
+        List<SharedProject> visibleProjects = sharedProjectRepository
+                .findAllByCompanyIdOrderByGithubRepoOwnerAscGithubRepoNameAsc(companyId).stream()
+                .filter(project -> managesAllProjects || grants.containsKey(project.getSharedProjectId()))
+                .toList();
+        Map<Long, String> projectNames = visibleProjects.stream()
+                .collect(Collectors.toMap(SharedProject::getSharedProjectId, SharedProject::getGithubRepoFullName));
+        List<AuditEvent> rows;
+        if (team) {
+            List<Long> auditable = auditableProjects(me.getUserAccountId(), visibleProjects);
+            rows = auditable.isEmpty() ? List.of() : auditEventRepository.findTeamActivityPage(companyId, auditable,
+                    ACTIVITY_TYPES, before, PageRequest.of(0, pageSize + 1));
+        } else {
+            rows = auditEventRepository.findMyActivityPage(companyId, me.getUserAccountId(), ACTIVITY_TYPES, before,
+                    PageRequest.of(0, pageSize + 1));
+        }
+        boolean more = rows.size() > pageSize;
+        List<AuditEvent> page = more ? rows.subList(0, pageSize) : rows;
+        Map<Long, String> names = new HashMap<>();
+        List<ActivityResponse> items = page.stream()
+                .filter(event -> event.getSharedProjectId() == null || projectNames.containsKey(event.getSharedProjectId()))
+                .map(event -> toActivity(event, projectNames, !team ? null : names.computeIfAbsent(
+                        event.getActorUserAccountId() == null ? -1L : event.getActorUserAccountId(),
+                        actor -> nameOf(companyId, actor))))
+                .toList();
+        // The cursor is the last row read, even when a row was hidden: no row is ever skipped or repeated.
+        return new HomeResponses.ActivityPageResponse(items, more ? String.valueOf(page.getLast().getAuditEventId()) : null);
+    }
+
+    private static Long parseCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        if (!cursor.matches("^[1-9][0-9]{0,17}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
+        }
+        return Long.valueOf(cursor);
+    }
+
+    private List<Long> auditableProjects(Long userAccountId, List<SharedProject> visibleProjects) {
+        return visibleProjects.stream().map(SharedProject::getSharedProjectId)
+                .filter(projectId -> permissionService.hasProjectPermission(userAccountId, projectId, Permission.AUDIT_VIEW))
+                .toList();
     }
 
     @Override
@@ -246,8 +305,8 @@ public class HomeServiceImpl implements HomeService {
     }
 
     private List<ActivityResponse> myActivity(Long companyId, Long userAccountId, Map<Long, String> projectNames) {
-        return auditEventRepository.findByCompanyIdAndActorUserAccountIdAndAuditEventTypeInOrderByOccurredAtDesc(
-                        companyId, userAccountId, ACTIVITY_TYPES, PageRequest.of(0, ACTIVITY_ROWS)).stream()
+        return auditEventRepository.findMyActivityPage(companyId, userAccountId, ACTIVITY_TYPES, null,
+                        PageRequest.of(0, ACTIVITY_ROWS)).stream()
                 .filter(event -> event.getSharedProjectId() == null || projectNames.containsKey(event.getSharedProjectId()))
                 .map(event -> toActivity(event, projectNames, null))
                 .toList();
@@ -256,12 +315,13 @@ public class HomeServiceImpl implements HomeService {
     /** audit.view: the team's actions in the projects where the member holds audit.view. */
     private List<ActivityResponse> teamActivity(Long companyId, Long userAccountId, List<SharedProject> visibleProjects,
                                                 Map<Long, String> projectNames) {
-        List<Long> auditable = visibleProjects.stream().map(SharedProject::getSharedProjectId)
-                .filter(projectId -> permissionService.hasProjectPermission(userAccountId, projectId, Permission.AUDIT_VIEW))
-                .toList();
+        List<Long> auditable = auditableProjects(userAccountId, visibleProjects);
         Map<Long, String> names = new HashMap<>();
-        return auditEventRepository.findByCompanyIdAndSharedProjectIdInAndAuditEventTypeInOrderByOccurredAtDesc(
-                        companyId, auditable, ACTIVITY_TYPES, PageRequest.of(0, ACTIVITY_ROWS)).stream()
+        if (auditable.isEmpty()) {
+            return List.of();
+        }
+        return auditEventRepository.findTeamActivityPage(companyId, auditable, ACTIVITY_TYPES, null,
+                        PageRequest.of(0, ACTIVITY_ROWS)).stream()
                 .map(event -> toActivity(event, projectNames, names.computeIfAbsent(
                         event.getActorUserAccountId() == null ? -1L : event.getActorUserAccountId(),
                         actor -> nameOf(companyId, actor))))
@@ -269,7 +329,7 @@ public class HomeServiceImpl implements HomeService {
     }
 
     private static ActivityResponse toActivity(AuditEvent event, Map<Long, String> projectNames, String actorName) {
-        return new ActivityResponse(event.getAuditEventType().name(), event.getSharedProjectId(),
+        return new ActivityResponse(event.getAuditEventId(), event.getAuditEventType().name(), event.getSharedProjectId(),
                 event.getSharedProjectId() == null ? null : projectNames.get(event.getSharedProjectId()), actorName,
                 event.getOccurredAt());
     }

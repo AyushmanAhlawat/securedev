@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from "react";
-import { rolesApi, type Role } from "@/api/roles";
+import { rolesApi, type Role, type RoleRank } from "@/api/roles";
 import { ApiErrorNotice } from "@/components/auth/api-error-notice";
 import { SettingsLayout } from "@/components/layout/settings-layout";
 import { PermissionChecklist } from "@/components/team/permission-checklist";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField } from "@/components/ui/form-field";
+import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ResourceView } from "@/components/ui/resource-view";
 import { ONBOARDING_COPY } from "@/data/onboarding-copy";
@@ -18,7 +19,10 @@ import { useSignedIn } from "@/lib/signed-in-context";
 import { useApiAction } from "@/lib/use-api-action";
 import { useApiResource } from "@/lib/use-api-resource";
 
-type Editing = { customRoleId: number | null; name: string; permissions: Set<string> };
+/** Feature M: a custom role is ranked like one of these (never the owner); the server refuses a rank above yours. */
+const CUSTOM_RANKS: RoleRank[] = ["ADMIN", "DEVELOPER", "VIEWER"];
+
+type Editing = { customRoleId: number | null; name: string; permissions: Set<string>; rank: RoleRank };
 
 function RoleCard({ role, actions, ownerNote }: { role: Role; actions?: React.ReactNode; ownerNote?: string }) {
   return (
@@ -26,6 +30,7 @@ function RoleCard({ role, actions, ownerNote }: { role: Role; actions?: React.Re
       <CardHeader>
         <CardTitle className="[overflow-wrap:anywhere]">{role.name}</CardTitle>
         {role.builtIn && <Badge>{copy.builtIn}</Badge>}
+        <Badge variant="outline">{copy.rankBadge(copy.ranks[role.rank] ?? role.rank)}</Badge>
         <span className="text-xs text-muted">{copy.members(role.memberCount)}</span>
         {actions && <span className="ml-auto flex gap-2">{actions}</span>}
       </CardHeader>
@@ -54,8 +59,8 @@ function RolesContent() {
   const canEdit = can(me, PERMISSIONS.rolesManage);
   const { state, reload } = useApiResource(useCallback((signal: AbortSignal) => rolesApi.list(signal), []));
   const save = useApiAction(async (editing: Editing) => editing.customRoleId === null
-    ? rolesApi.create(editing.name.trim(), [...editing.permissions])
-    : rolesApi.update(editing.customRoleId, editing.name.trim(), [...editing.permissions]));
+    ? rolesApi.create(editing.name.trim(), [...editing.permissions], editing.rank)
+    : rolesApi.update(editing.customRoleId, editing.name.trim(), [...editing.permissions], editing.rank));
   const remove = useApiAction(rolesApi.remove);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Role | null>(null);
@@ -71,7 +76,7 @@ function RolesContent() {
     <>
       {canEdit && !editing && (
         <div className="mb-4 flex justify-end">
-          <Button onClick={() => setEditing({ customRoleId: null, name: "", permissions: new Set() })}>{copy.create}</Button>
+          <Button onClick={() => setEditing({ customRoleId: null, name: "", permissions: new Set(), rank: "DEVELOPER" })}>{copy.create}</Button>
         </div>
       )}
       <ResourceView state={state} loadingLabel={copy.loading} retryLabel={ONBOARDING_COPY.retry} onRetry={reload}>
@@ -84,6 +89,10 @@ function RolesContent() {
                     <FormField id="role-name" label={copy.nameLabel}>
                       <Input id="role-name" maxLength={60} value={editing.name}
                              onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
+                    </FormField>
+                    <FormField id="role-rank" label={copy.rankLabel} hint={copy.rankHint}>
+                      <Select id="role-rank" value={editing.rank} onChange={(event) => setEditing({ ...editing, rank: event.target.value as RoleRank })}
+                              options={CUSTOM_RANKS.map((rank) => ({ value: rank, label: copy.ranks[rank] ?? rank }))} />
                     </FormField>
                     <PermissionChecklist permissions={permissions} selected={editing.permissions} legend={copy.permissionsLabel}
                                          mayGive={(key) => me.permissions.includes(key)} scopeLabels={copy.scopes}
@@ -117,7 +126,7 @@ function RolesContent() {
                       <RoleCard key={role.customRoleId} role={role} actions={canEdit && role.grantable && (
                         <>
                           <Button size="sm" variant="outline" onClick={() => setEditing({ customRoleId: role.customRoleId,
-                            name: role.name, permissions: new Set(role.permissions) })}>{copy.edit}</Button>
+                            name: role.name, permissions: new Set(role.permissions), rank: role.rank })}>{copy.edit}</Button>
                           <Button size="sm" variant="ghost" onClick={() => setDeleting(role)}>{copy.delete}</Button>
                         </>
                       )} />

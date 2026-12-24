@@ -63,6 +63,10 @@ public class Alert {
     @Column(name = "read_at")
     private Instant readAt;
 
+    /** Feature M: the message this row delivers; null = a system alert (its text is on the row). */
+    @Column(name = "message_id", updatable = false)
+    private Long messageId;
+
     /** Required by JPA. */
     protected Alert() {
     }
@@ -79,6 +83,18 @@ public class Alert {
         this.sharedProjectId = sharedProjectId;
         this.createdAt = createdAt;
     }
+
+    /** Feature M: one recipient's inbox row for a message (the subject as title; the body stays in the message). */
+    public static Alert delivery(Long companyId, Long recipientUserAccountId, Long messageId, AlertSeverity level,
+                                 String subject, Long sharedProjectId, String linkRoute, Instant createdAt) {
+        Alert row = new Alert(companyId, recipientUserAccountId, AlertType.MESSAGE, subject, null, linkRoute,
+                sharedProjectId, createdAt);
+        row.severity = level;
+        row.messageId = messageId;
+        return row;
+    }
+
+    public Long getMessageId() { return messageId; }
 
     public void markRead(Instant now) {
         if (readAt == null) {

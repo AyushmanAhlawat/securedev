@@ -41,3 +41,28 @@ an image has a CRITICAL finding that has a fix: that blocks a release.
   our images, so not reachable by a workspace user): fixed by the next monthly rebuild (apt picks up the updates).
 - **npm-proxy** (25 HIGH with a fix): Verdaccio's bundled `tar` 7.5.22 (fix 7.5.24); comes with the next Verdaccio
   release of the pinned tag. Verdaccio only talks to the gateway and the npm registry.
+
+## Re-scan — 24 Dec 2026 (feature/messages-fonts-gateways): 0 fixable CRITICAL on every image
+
+| Image | CRITICAL | HIGH | CRITICAL with a fix | HIGH with a fix |
+|---|---:|---:|---:|---:|
+| securedev-base:1 | 14 | 313 | 0 | 2 |
+| securedev-base-tauri:1 | 14 | 319 | 0 | 2 |
+| securedev-installer:1 | 14 | 313 | 0 | 2 |
+| securedev-package-gateway:1 | 5 → **0** | 34 → **0** | 5 → **0** | 34 → **0** |
+| securedev-npm-proxy:1 | 0 | 26 | 0 | 25 |
+| securedev-preview-gateway:1 | 5 → **0** | 34 → **0** | 5 → **0** | 34 → **0** |
+
+Upstream `nginxinc/nginx-unprivileged:stable-alpine` still had the same digest (nginx 1.30.6), so the agreed rule was
+applied to both gateway Dockerfiles: every flagged package at an exact version. nginx (1.30.9-r1) and its installed
+modules come from nginx.org's own Alpine repository, the base image's source, verified with the nginx.org key the
+image already holds (Alpine's own `nginx` package conflicts with nginx.org's modules and ships `stream` separately);
+the rest from Alpine 3.24 main. Alpine keeps only the newest build of a package, so several are newer than Trivy's
+"fixed" version (nginx 1.30.9 ≥ 1.30.7, libexpat 2.11.0 ≥ 2.10.0, openssl 3.5.10 ≥ 3.5.9-r2, zlib 1.4 ≥ 1.3.2-r1).
+Offline check after the build: nginx 1.30.9 with `stream_ssl_preread`, `nginx -t` successful (package gateway with
+the installer-egress stream file; preview gateway with a per-start config), no setuid/setgid files, git/ssh/scp/sftp/
+sudo absent, the nginx.org repository line removed again. Remove the layer once upstream ships the fixes.
+
+Still open, not blocking (no CRITICAL with a fix): base/base-tauri/installer `login`/`passwd` (HIGH, next monthly
+rebuild), npm-proxy's bundled `tar` (HIGH, next Verdaccio release).
+

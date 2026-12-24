@@ -35,9 +35,14 @@ describe("/settings/roles", () => {
     const github = screen.getByRole("checkbox", { name: /github\.manage/ }) as HTMLInputElement;
     expect(github.disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: /members\.invite/ }));
+    // Feature M: a rank for the anti-spam rules, DEVELOPER unless chosen; never the owner's.
+    const rank = screen.getByLabelText("Rank") as HTMLSelectElement;
+    expect(rank.value).toBe("DEVELOPER");
+    expect([...rank.options].map((option) => option.value)).toEqual(["ADMIN", "DEVELOPER", "VIEWER"]);
+    fireEvent.change(rank, { target: { value: "VIEWER" } });
     fireEvent.click(screen.getByRole("button", { name: "Save role" }));
     await screen.findByRole("button", { name: "New custom role" });
-    expect(bodyOf("POST", "/api/v1/roles")).toEqual({ name: "Recruiter 2", permissions: ["members.invite"] });
+    expect(bodyOf("POST", "/api/v1/roles")).toEqual({ name: "Recruiter 2", permissions: ["members.invite"], rank: "VIEWER" });
   });
 
   it("explains why a role in use cannot be deleted", async () => {

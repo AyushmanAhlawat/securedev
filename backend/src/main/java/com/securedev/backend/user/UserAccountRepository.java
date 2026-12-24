@@ -29,6 +29,9 @@ public interface UserAccountRepository extends TenantRepository<UserAccount, Lon
 
     List<UserAccount> findAllByCompanyIdOrderByUserAccountIdAsc(Long companyId);
 
+    /** Feature M: a page's senders/recipients in one query. */
+    List<UserAccount> findAllByCompanyIdAndUserAccountIdIn(Long companyId, java.util.Collection<Long> userAccountIds);
+
     /** Feature O3: "always at least one OWNER". */
     long countByCompanyIdAndCompanyRoleAndUserStatus(Long companyId, CompanyRole companyRole,
                                                      UserAccountStatus userStatus);

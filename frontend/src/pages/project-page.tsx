@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { toProject, type HomeProject } from "@/api/home";
 import { projectPageApi, type ProjectOverview } from "@/api/project-page";
 import { AppLayout } from "@/components/layout/app-layout";
-import { AnnouncementsSection } from "@/components/project/announcements-section";
+import { ChannelSection } from "@/components/project/channel-section";
 import { AuditSection } from "@/components/project/audit-section";
 import { BuildFilesSection } from "@/components/project/build-files-section";
 import { AntiLeakSection } from "@/components/project/anti-leak-section";
@@ -27,7 +27,7 @@ import { useApiResource } from "@/lib/use-api-resource";
 
 const SECTION_DESCRIPTIONS: Partial<Record<ProjectSectionId, string>> = {
   access: copy.access.body, "build-files": copy.buildFiles.body, toolchains: copy.toolchains.body, services: copy.services.body,
-  tests: copy.tests.body, "anti-leak": copy.antiLeak.body, announcements: copy.announcements.body, audit: copy.audit.body,
+  tests: copy.tests.body, "anti-leak": copy.antiLeak.body, channel: copy.channel.body, audit: copy.audit.body,
 };
 
 /** /projects/:projectId: the project's overview and the sections this member may see (the server decides). */
@@ -104,7 +104,7 @@ function SectionBody({ id, project, holds, canInvite, reload }: {
       case "services": return <ServicesSection projectId={projectId} canConfirm={holds(PERMISSIONS.projectServicesConfirm)} workspaceId={project.workspaceId} />;
       case "tests": return <TestsSection projectId={projectId} />;
       case "anti-leak": return <AntiLeakSection projectId={projectId} canEditPreview={holds(PERMISSIONS.projectPreviewManage)} />;
-      case "announcements": return <AnnouncementsSection projectId={projectId} canPost={holds(PERMISSIONS.projectSettingsManage)} />;
+      case "channel": return <ChannelSection projectId={projectId} />;
       case "audit": return <AuditSection projectId={projectId} />;
     }
   })();

@@ -1,5 +1,5 @@
 // Every route of the app (App.tsx serves them with browser history; tests with memory history).
-import type { RouteObject } from "react-router-dom";
+import { Navigate, type RouteObject } from "react-router-dom";
 import { AppRoot } from "@/components/layout/app-root";
 import { MarketingLayout } from "@/components/layout/marketing-layout";
 import { LandingPage } from "@/pages/landing-page";
@@ -26,7 +26,7 @@ import { OnboardingGithubDonePage } from "@/pages/onboarding-github-done-page";
 import { InviteAcceptPage } from "@/pages/invite-accept-page";
 import { SettingsMembersPage } from "@/pages/settings-members-page";
 import { SettingsRolesPage } from "@/pages/settings-roles-page";
-import { AlertsPage } from "@/pages/alerts-page";
+import { InboxPage } from "@/pages/inbox-page";
 import { ProjectPage } from "@/pages/project-page";
 import { SettingsCompanyPage } from "@/pages/settings-company-page";
 import { SettingsGithubPage } from "@/pages/settings-github-page";
@@ -81,7 +81,9 @@ export const routes: RouteObject[] = [
           { path: `${appConfig.routes.onboardingPrefix}/*`, element: null },
           { path: appConfig.routes.home, element: <HomePage /> },
           { path: appConfig.routes.settingsMembers, element: <SettingsMembersPage /> },
-          { path: appConfig.routes.alerts, element: <AlertsPage /> },
+          { path: appConfig.routes.inbox, element: <InboxPage /> },
+          // Feature M: system alerts are part of the inbox; the old address opens it.
+          { path: appConfig.routes.alerts, element: <Navigate to={appConfig.routes.inbox} replace /> },
           { path: appConfig.routes.settingsProfile, element: <SettingsProfilePage /> },
           { path: appConfig.routes.settingsCompany, element: <SettingsCompanyPage /> },
           { path: appConfig.routes.settingsGithub, element: <SettingsGithubPage /> },

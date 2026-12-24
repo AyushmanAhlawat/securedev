@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
-import { alertsApi, type Alert } from "@/api/alerts";
-import { homeApi, toProject, type Home, type HomeProject } from "@/api/home";
+import { homeApi, toProject, type ActivityItem as Activity, type Home, type HomeProject, type UpdateItem as UpdateItemData } from "@/api/home";
+import { messagesApi, type InboxItem } from "@/api/messages";
 import { ActivityItem } from "@/components/home/activity-item";
-import { AlertItem } from "@/components/home/alert-item";
-import { AnnouncementItem } from "@/components/home/announcement-item";
+import { UpdateItem } from "@/components/home/update-item";
+import { MessageRow } from "@/components/messages/message-row";
 import { ProjectRow } from "@/components/home/project-row";
 import { ResumeCard } from "@/components/home/resume-card";
 import { SummaryCard } from "@/components/home/summary-card";
@@ -14,7 +14,7 @@ import { ProjectAccessDialog } from "@/components/team/project-access-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LoadingState } from "@/components/ui/loading-state";
+import { PaginatedList } from "@/components/ui/paginated-list";
 import { ResourceView } from "@/components/ui/resource-view";
 import { Tabs } from "@/components/ui/tabs";
 import { appConfig } from "@/config";
@@ -23,36 +23,28 @@ import { can, PERMISSIONS } from "@/lib/permissions";
 import { useSignedIn } from "@/lib/signed-in-context";
 import { useApiResource } from "@/lib/use-api-resource";
 
-/** The alerts tab: loaded when opened; mark read / all read. */
-function AlertsPanel({ onChanged }: { onChanged: () => void }) {
-  const [alerts, setAlerts] = useState<Alert[] | null>(null);
-  useEffect(() => {
-    let current = true;
-    alertsApi.list({ limit: 10 }).then((page) => { if (current) setAlerts(page.items); }).catch(() => { if (current) setAlerts([]); });
-    return () => { current = false; };
-  }, []);
-  if (alerts === null) return <LoadingState label={copy.loading} />;
-  if (alerts.length === 0) return <EmptyState title={copy.alerts.empty} />;
+const listLabels = (empty: string) => ({ list: copy.listLabel, loading: copy.loading, empty, loadMore: copy.loadMore,
+  loadingMore: copy.loadingMore });
+
+/** The inbox tab on Home (system alerts and messages): the same list as /inbox, first page here, mark read. */
+function InboxPanel({ onChanged }: { onChanged: () => void }) {
   return (
-    <>
-      <ul className="divide-y divide-line">
-        {alerts.map((alert) => (
-          <AlertItem key={alert.alertId} alert={alert} onMarkRead={async (item) => {
-            await alertsApi.markRead(item.alertId);
-            setAlerts((current) => current?.map((a) => (a.alertId === item.alertId ? { ...a, read: true } : a)) ?? null);
-            onChanged();
-          }} />
-        ))}
-      </ul>
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line px-5 py-3">
-        <Button size="sm" variant="ghost" onClick={async () => {
-          await alertsApi.markAllRead();
-          setAlerts((current) => current?.map((a) => ({ ...a, read: true })) ?? null);
-          onChanged();
-        }}>{copy.alerts.markAllRead}</Button>
-        <Button asChild size="sm" variant="link"><Link to={appConfig.routes.alerts}>{copy.alerts.seeAll}</Link></Button>
-      </div>
-    </>
+    <PaginatedList<InboxItem> labels={listLabels(copy.alerts.empty)}
+                              load={(cursor, size, signal) => messagesApi.inbox("ALL", cursor, size, signal)}
+                              itemKey={(item) => item.itemId}
+                              header={null}
+                              renderItem={(item, replace) => (
+                                <MessageRow level={item.level} title={item.title} body={null} sender={item.sender}
+                                            createdAt={item.createdAt} read={item.read} link={item.link}
+                                            copyLineLimit={item.copyLineLimit} watermark={item.watermark}
+                                            onCopyBlocked={() => undefined}
+                                            actions={!item.read && (
+                                              <Button size="sm" variant="ghost" onClick={async () => {
+                                                await messagesApi.markRead(item.itemId);
+                                                replace({ ...item, read: true });
+                                                onChanged();
+                                              }}>{copy.alerts.markRead}</Button>
+                                            )} />)} />
   );
 }
 
@@ -86,10 +78,10 @@ function HomeContent({ home, reload }: { home: Home; reload: () => void }) {
             {home.teamActivity !== null ? (
               <Tabs label={copy.activity.title} active={activityTab} onChange={setActivityTab}
                     tabs={[{ id: "mine", label: copy.activity.mine }, { id: "team", label: copy.activity.team }]}>
-                <ActivityList items={activityTab === "mine" ? home.myActivity : home.teamActivity}
+                <ActivityList key={activityTab} scope={activityTab === "mine" ? "MINE" : "TEAM"}
                               empty={activityTab === "mine" ? copy.activity.emptyMine : copy.activity.emptyTeam} />
               </Tabs>
-            ) : <ActivityList items={home.myActivity} empty={copy.activity.emptyMine} />}
+            ) : <ActivityList scope="MINE" empty={copy.activity.emptyMine} />}
           </Card>
         </main>
 
@@ -97,22 +89,27 @@ function HomeContent({ home, reload }: { home: Home; reload: () => void }) {
           <Card className="overflow-hidden">
             <Tabs label={copy.updates.tab} active={feedTab} onChange={setFeedTab}
                   tabs={[{ id: "updates", label: copy.updates.tab, badge: home.unreadUpdates },
-                    { id: "alerts", label: copy.alerts.tab, badge: home.unreadAlerts }]}>
+                    { id: "inbox", label: copy.alerts.tab, badge: home.unreadAlerts }]}>
               {feedTab === "updates" ? (
-                home.updates.length === 0 ? <EmptyState title={copy.updates.empty} /> : (
-                  <>
-                    <ul className="divide-y divide-line">{home.updates.map((update) => (
-                      <AnnouncementItem key={update.id} update={update} projectName={names[update.sharedProjectId] ?? ""} />))}</ul>
-                    {home.unreadUpdates > 0 && (
-                      <div className="border-t border-line px-5 py-3">
-                        <Button size="sm" variant="ghost" onClick={async () => { await homeApi.markUpdatesRead(newestUpdate); reload(); }}>
-                          {copy.updates.markAllRead}
-                        </Button>
-                      </div>
-                    )}
-                  </>
-                )
-              ) : <AlertsPanel onChanged={reload} />}
+                <PaginatedList<UpdateItemData> labels={listLabels(copy.updates.empty)}
+                                               load={(cursor, size, signal) => homeApi.updates(cursor, size, signal)}
+                                               itemKey={(update) => update.id}
+                                               header={home.unreadUpdates > 0 && (
+                                                 <div className="border-b border-line px-5 py-2">
+                                                   <Button size="sm" variant="ghost" onClick={async () => { await homeApi.markUpdatesRead(newestUpdate); reload(); }}>
+                                                     {copy.updates.markAllRead}
+                                                   </Button>
+                                                 </div>
+                                               )}
+                                               renderItem={(update) => <UpdateItem update={update} projectName={names[update.sharedProjectId] ?? ""} />} />
+              ) : (
+                <>
+                  <InboxPanel onChanged={reload} />
+                  <div className="border-t border-line px-5 py-3 text-right">
+                    <Button asChild size="sm" variant="link"><Link to={appConfig.routes.inbox}>{copy.alerts.seeAll}</Link></Button>
+                  </div>
+                </>
+              )}
             </Tabs>
           </Card>
 
@@ -136,9 +133,12 @@ function HomeContent({ home, reload }: { home: Home; reload: () => void }) {
   );
 }
 
-function ActivityList({ items, empty }: { items: Home["myActivity"]; empty: string }) {
-  if (items.length === 0) return <EmptyState title={empty} />;
-  return <ul className="divide-y divide-line">{items.map((item, index) => <ActivityItem key={index} activity={item} />)}</ul>;
+/** Recent activity, mine or the team's: the shared paginated list on the keyset activity endpoint. */
+function ActivityList({ scope, empty }: { scope: "MINE" | "TEAM"; empty: string }) {
+  return (
+    <PaginatedList<Activity> labels={listLabels(empty)} load={(cursor, size, signal) => homeApi.activity(scope, cursor, size, signal)}
+                             itemKey={(item) => item.id} renderItem={(item) => <ActivityItem activity={item} />} />
+  );
 }
 
 /** Home: one call (GET /api/v1/home), already filtered by the server for this member. */
