@@ -21,6 +21,8 @@ import java.util.Optional;
 public class PreviewOriginHandlerImpl implements PreviewOriginHandler {
 
     static final String PREVIEW_COOKIE_NAME = "securedev_preview";
+    /** J2.3: over https the browser enforces Secure, Path=/ and no Domain for this name (no subdomain can set it). */
+    static final String SECURE_PREVIEW_COOKIE_NAME = "__Host-securedev_preview";
     private static final Logger LOGGER = LoggerFactory.getLogger(PreviewOriginHandlerImpl.class);
 
     private final PreviewOrigins previewOrigins;
@@ -53,7 +55,7 @@ public class PreviewOriginHandlerImpl implements PreviewOriginHandler {
                 return;
             }
             PreviewAuthorization previewAuthorization =
-                    previewService.authorizeOriginRequest(previewId.get(), previewCookieValues(httpServletRequest));
+                    previewService.authorizeOriginRequest(previewId.get(), previewCookieValues(httpServletRequest, cookieName()));
             switch (previewAuthorization.outcome()) {
                 case NOT_FOUND -> PreviewPages.notFound(httpServletResponse);
                 case TURNED_OFF -> PreviewPages.turnedOff(httpServletResponse);
@@ -81,7 +83,7 @@ public class PreviewOriginHandlerImpl implements PreviewOriginHandler {
         httpServletResponse.setStatus(HttpServletResponse.SC_SEE_OTHER);
         PreviewPages.securityHeaders(httpServletResponse);
         // Host-only (no Domain): sent to this preview host only, never to the API or another preview.
-        httpServletResponse.addHeader("Set-Cookie", PREVIEW_COOKIE_NAME + "=" + cookieValue.get()
+        httpServletResponse.addHeader("Set-Cookie", cookieName() + "=" + cookieValue.get()
                 + "; Max-Age=" + previewProperties.cookieMaxAge().toSeconds() + "; Path=/; HttpOnly; SameSite=Lax"
                 + (previewProperties.secureCookie() ? "; Secure" : ""));
         // The ticket leaves the address bar at once.
@@ -89,12 +91,21 @@ public class PreviewOriginHandlerImpl implements PreviewOriginHandler {
         httpServletResponse.setContentLength(0);
     }
 
-    private static List<String> previewCookieValues(HttpServletRequest httpServletRequest) {
+    private String cookieName() {
+        return previewProperties.secureCookie() ? SECURE_PREVIEW_COOKIE_NAME : PREVIEW_COOKIE_NAME;
+    }
+
+    /** Either name: never forwarded to the app, never set by it. */
+    static boolean isPreviewCookie(String name) {
+        return PREVIEW_COOKIE_NAME.equals(name) || SECURE_PREVIEW_COOKIE_NAME.equals(name);
+    }
+
+    private static List<String> previewCookieValues(HttpServletRequest httpServletRequest, String cookieName) {
         List<String> values = new ArrayList<>();
         Cookie[] cookies = httpServletRequest.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if (PREVIEW_COOKIE_NAME.equals(cookie.getName())) {
+                if (cookieName.equals(cookie.getName())) {
                     values.add(cookie.getValue());
                 }
             }

@@ -13,6 +13,12 @@ Done earlier: O3 invite/accept, withdraw, developer home, custom role (23 Dec); 
 Connect GitHub with secureDevUser1's installation. W-B1 server path re-checked live through the API on 24 Dec.
 
 ## Not in the session
-- [ ] **DM Infotech re-invites** (Part 3 of fix/browser-session), then **remove the legacy GitHub sign-in** (Part 4).
+- [ ] **Re-invite DM Infotech, then delete the legacy sign-in** (#9, deferred 24 Dec). State on 24 Dec: both
+      DM Infotech accounts (AyushmanAhlawat, secureDevUser1) are INVITED without password/authenticator; the first
+      re-invites went to Demo Company 1 by mistake. Steps: legacy GitHub sign-in as AyushmanAhlawat (header must say
+      DM Infotech) → Members → invite both emails → accept in Mailpit (password + authenticator) → sign in once each
+      → tell Claude "accounts ready". Then: delete `/api/v1/github/connect` and the no-state branch of `/callback`,
+      the OAuth-App credentials, the frontend link and `VITE_LEGACY_GITHUB_SIGNIN`, the legacy tests; remove
+      `SECUREDEV_LEGACY_GITHUB_SIGNIN` (switch today: default false, production refuses true, local .env true).
 - [ ] O4: an organization installation — the org owner can link it; a plain member sees "you're not an owner"
       (needs a GitHub organization).

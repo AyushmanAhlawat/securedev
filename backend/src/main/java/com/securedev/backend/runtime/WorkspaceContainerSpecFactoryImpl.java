@@ -35,6 +35,10 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
     /** Installer only: mise must download toolchains. */
     static final String NETWORK_MODE_BRIDGE = "bridge";
     static final String INSTALLER_STORE_CONTAINER_PATH = "/store";
+    /** J1.8: the installer's restricted network ("securedev-installer-egress-&lt;instance id&gt;", made by the package module). */
+    private static final Pattern INSTALLER_EGRESS_NETWORK_PATTERN = Pattern.compile("^securedev-installer-egress-[a-z0-9][a-z0-9-]{0,62}$");
+    private static final Pattern EXTRA_HOST_PATTERN =
+            Pattern.compile("^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?:(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})){3}$");
     /** T-G1: the locked install's config folder inside the staging folder (written by the backend). */
     static final String INSTALLER_LOCK_CONTAINER_PATH = INSTALLER_STORE_CONTAINER_PATH + "/.lock";
     static final String DROP_ALL_CAPABILITIES = "ALL";
@@ -175,6 +179,15 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
             environment.add("MISE_LOCKED=1");
             environment.add("MISE_TRUSTED_CONFIG_PATHS=" + INSTALLER_LOCK_CONTAINER_PATH);
         }
+        // J1.8: the restricted installer network (only the allowed hosts, through the gateway), else Docker's bridge.
+        String networkMode = NETWORK_MODE_BRIDGE;
+        if (installerContainerRequest.egressNetwork() != null) {
+            networkMode = requireMatch(installerContainerRequest.egressNetwork(), INSTALLER_EGRESS_NETWORK_PATTERN,
+                    "Invalid installer network");
+        }
+        for (String extraHost : installerContainerRequest.extraHosts()) {
+            requireMatch(extraHost, EXTRA_HOST_PATTERN, "Invalid installer host entry");
+        }
         return new WorkspaceContainerSpec(
                 CONTAINER_NAME_PREFIX + "installer-" + UUID.randomUUID().toString().substring(0, 8),
                 installerContainerRequest.imageName(),
@@ -188,14 +201,48 @@ public class WorkspaceContainerSpecFactoryImpl implements WorkspaceContainerSpec
                         WorkspaceContainerLabels.KIND, WorkspaceContainerLabels.KIND_TOOLCHAIN_INSTALLER),
                 mounts,
                 tmpfsMounts(),
-                NETWORK_MODE_BRIDGE,
+                networkMode,
                 true,
                 List.of(DROP_ALL_CAPABILITIES),
                 List.of(NO_NEW_PRIVILEGES),
                 Math.round(workspaceRuntimeProperties.cpuLimit() * 1_000_000_000L),
                 workspaceRuntimeProperties.memoryBytes(),
                 workspaceRuntimeProperties.memoryBytes(),
-                workspaceRuntimeProperties.pidsLimit());
+                workspaceRuntimeProperties.pidsLimit(),
+                installerContainerRequest.extraHosts());
+    }
+
+    @Override
+    public WorkspaceContainerSpec createProbeContainerSpec(String imageName, String containerUser, Path rootDirectory,
+                                                           Path probeDirectory, List<String> command) {
+        requireMatch(imageName, IMAGE_NAME_PATTERN, "Invalid image");
+        requireMatch(containerUser, NON_ROOT_USER_PATTERN, "Invalid container user");
+        Path probeHostPath = requireDirectoryInsideRoot(probeDirectory, rootDirectory.toAbsolutePath().normalize(),
+                "probe folder");
+        requireNoForbiddenPathIn(probeHostPath);
+        if (command == null || command.isEmpty()) {
+            throw new WorkspaceContainerSpecRefusedException("Invalid probe command");
+        }
+        return new WorkspaceContainerSpec(
+                CONTAINER_NAME_PREFIX + "probe-" + UUID.randomUUID().toString().substring(0, 8),
+                imageName,
+                null,
+                containerUser,
+                WORKSPACE_CONTAINER_PATH,
+                List.copyOf(command),
+                List.of("HOME=/tmp", "LANG=C.UTF-8", "PATH=" + SYSTEM_PATH),
+                Map.of(WorkspaceContainerLabels.MANAGED_BY, WorkspaceContainerLabels.MANAGED_BY_VALUE,
+                        WorkspaceContainerLabels.KIND, WorkspaceContainerLabels.KIND_STARTUP_PROBE),
+                List.of(new WorkspaceContainerMount(probeHostPath, WORKSPACE_CONTAINER_PATH, false)),
+                tmpfsMounts(),
+                NETWORK_MODE_NONE,
+                true,
+                List.of(DROP_ALL_CAPABILITIES),
+                List.of(NO_NEW_PRIVILEGES),
+                500_000_000L,
+                128L * 1024 * 1024,
+                128L * 1024 * 1024,
+                64);
     }
 
     @Override

@@ -31,4 +31,7 @@ public interface AuditService {
 
     /** Feature O1: an event tied to no company (e.g. a webhook that matches no installation). */
     void recordSystemAuditEvent(AuditEventType auditEventType, String auditTargetDescription);
+
+    /** J4.6: deletes audit rows older than the retention; returns how many. */
+    int deleteExpired();
 }

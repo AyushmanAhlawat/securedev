@@ -18,10 +18,19 @@ public class TerminalSessionRegistryImpl implements TerminalSessionRegistry {
     private static final Logger LOGGER = LoggerFactory.getLogger(TerminalSessionRegistryImpl.class);
 
     private final int maxTerminalsPerWorkspace;
+    /** J1: across all of a user's workspaces; 0 = no cap. */
+    private final int maxTerminalsPerUser;
     private final Map<String, ActiveTerminalSession> activeTerminalSessionsById = new ConcurrentHashMap<>();
 
     public TerminalSessionRegistryImpl(WorkspaceRuntimeProperties workspaceRuntimeProperties) {
+        this(workspaceRuntimeProperties, UserLimitsProperties.none());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TerminalSessionRegistryImpl(WorkspaceRuntimeProperties workspaceRuntimeProperties,
+                                       UserLimitsProperties userLimitsProperties) {
         this.maxTerminalsPerWorkspace = workspaceRuntimeProperties.maxTerminalsPerWorkspace();
+        this.maxTerminalsPerUser = userLimitsProperties.maxTerminalsPerUser();
     }
 
     /** Synchronized: the count check and the insert must be one step, or two tabs could both get the 3rd slot. */
@@ -33,6 +42,13 @@ public class TerminalSessionRegistryImpl implements TerminalSessionRegistry {
                 .filter(inWorkspace(terminalTicketGrant.workspaceId()))
                 .count();
         if (openInWorkspace >= maxTerminalsPerWorkspace) {
+            return Optional.empty();
+        }
+        long openForUser = activeTerminalSessionsById.values().stream()
+                .filter(open -> open.terminalTicketGrant().companyId().equals(terminalTicketGrant.companyId())
+                        && open.terminalTicketGrant().userAccountId().equals(terminalTicketGrant.userAccountId()))
+                .count();
+        if (maxTerminalsPerUser > 0 && openForUser >= maxTerminalsPerUser) {
             return Optional.empty();
         }
         ActiveTerminalSession activeTerminalSession = new ActiveTerminalSession(terminalSessionId, terminalTicketGrant,
@@ -98,6 +114,11 @@ public class TerminalSessionRegistryImpl implements TerminalSessionRegistry {
             }
         }
         return sessionsToClose.size();
+    }
+
+    @Override
+    public boolean workspaceAtTerminalLimit(String workspaceId) {
+        return activeTerminalSessionsById.values().stream().filter(inWorkspace(workspaceId)).count() >= maxTerminalsPerWorkspace;
     }
 
     private static Predicate<ActiveTerminalSession> inWorkspace(String workspaceId) {

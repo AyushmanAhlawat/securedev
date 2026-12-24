@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Settings → Profile: own name; password change (current password checked, other sessions end); recovery codes only
  * for a current authenticator code; linking the member's GitHub identity (identity only, unique per company).
  */
-@SpringBootTest
+@SpringBootTest(properties = "securedev.auth.legacy-github-signin=true") // O3-B2 below: until #9 removes the legacy sign-in
 @AutoConfigureMockMvc
 class ProfileApiTest {
 

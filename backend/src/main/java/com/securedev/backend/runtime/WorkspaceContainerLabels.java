@@ -12,6 +12,8 @@ public final class WorkspaceContainerLabels {
     public static final String KIND_TOOLCHAIN_INSTALLER = "toolchain-installer";
     /** Long-running SecureDev services (package gateway, npm cache); never reaped, never a workspace. */
     public static final String KIND_INFRASTRUCTURE = "infrastructure";
+    /** J1: a short-lived production start-up probe (ownership, confinement, kernel). */
+    public static final String KIND_STARTUP_PROBE = "startup-probe";
     /** On infrastructure containers and networks, e.g. "package-gateway", "egress", "workspace". */
     public static final String ROLE = "securedev.role";
     /** A project service (mongo, redis, …) of one workspace; shares that workspace container's network. */

@@ -1,5 +1,8 @@
 package com.securedev.backend.runtime;
 
+import java.nio.file.Path;
+import java.util.List;
+
 /**
  * The ONE place that decides how a workspace container is locked down: no network, user 1000:1000,
  * all capabilities dropped, no-new-privileges, read-only root, small tmpfs, limits, and only three mounts
@@ -29,4 +32,13 @@ public interface WorkspaceContainerSpecFactory {
      * @throws WorkspaceContainerSpecRefusedException on a bad name, user, alias, variable, sysctl or folder
      */
     InfrastructureContainerSpec createInfrastructureContainerSpec(InfrastructureContainerRequest infrastructureContainerRequest);
+
+    /**
+     * J1: a production start-up probe — the workspace lockdown (no network, all capabilities dropped, read-only root,
+     * limits) running {@code command} as {@code containerUser} with ONE folder mounted rw at /workspace (as in a real
+     * workspace container, so the file helper's self-test works there), which must be
+     * strictly inside {@code rootDirectory} and never a forbidden folder.
+     */
+    WorkspaceContainerSpec createProbeContainerSpec(String imageName, String containerUser, Path rootDirectory,
+                                                    Path probeDirectory, List<String> command);
 }

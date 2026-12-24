@@ -58,13 +58,22 @@ public class PackageProxyServiceImpl implements PackageProxyService {
     private volatile boolean proxiesStarted;
     private volatile Instant lastHealthCheckAt = Instant.EPOCH;
 
-    @Autowired
     public PackageProxyServiceImpl(PackageProxyProperties packageProxyProperties,
                                    WorkspaceContainerRuntime workspaceContainerRuntime,
                                    WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
                                    AuditService auditService) {
         this(packageProxyProperties, workspaceContainerRuntime, workspaceContainerSpecFactory, auditService,
                 Clock.systemUTC());
+    }
+
+    @Autowired
+    public PackageProxyServiceImpl(PackageProxyProperties packageProxyProperties,
+                                   WorkspaceContainerRuntime workspaceContainerRuntime,
+                                   WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
+                                   AuditService auditService, InstallerEgress installerEgress) {
+        this(packageProxyProperties, workspaceContainerRuntime, workspaceContainerSpecFactory, auditService,
+                Clock.systemUTC());
+        this.installerEgress = installerEgress;
     }
 
     PackageProxyServiceImpl(PackageProxyProperties packageProxyProperties,
@@ -160,6 +169,9 @@ public class PackageProxyServiceImpl implements PackageProxyService {
                 .findFirst();
     }
 
+    /** J1.8: the installer's restricted route through the gateway (null = none, e.g. in unit tests). */
+    private InstallerEgress installerEgress;
+
     /** Always a fresh container from the current image and settings; the cache folders survive. */
     private void startProxy(String role) throws IOException {
         for (WorkspaceContainerSummary oldContainer : workspaceContainerRuntime.findInfrastructureContainers(role)) {
@@ -170,6 +182,9 @@ public class PackageProxyServiceImpl implements PackageProxyService {
         workspaceContainerRuntime.connectContainerToNetwork(containerId, PackageNetworkNames.EGRESS_NETWORK, List.of());
         if (PackageNetworkNames.GATEWAY_ROLE.equals(role)) {
             reconnectGatewayToWorkspaceNetworks(containerId);
+            if (installerEgress != null) {
+                installerEgress.attach(containerId);
+            }
         }
     }
 
@@ -196,6 +211,9 @@ public class PackageProxyServiceImpl implements PackageProxyService {
         Files.createDirectories(gatewayStorage.resolve("logs"));
         Files.createDirectories(gatewayStorage.resolve("crates"));
         Files.createDirectories(gatewayStorage.resolve("maven"));
+        if (installerEgress != null) {
+            installerEgress.prepare(gatewayStorage);
+        }
         return new InfrastructureContainerRequest(role, packageProxyProperties.gatewayImage(),
                 GATEWAY_CONTAINER_USER,
                 List.of("GATEWAY_REQUESTS_PER_SECOND=" + packageProxyProperties.requestsPerSecond(),

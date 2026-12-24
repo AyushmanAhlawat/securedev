@@ -26,4 +26,7 @@ public interface TerminalSessionRegistry {
 
     /** Closes terminals with no input or output since the cutoff. @return how many */
     int closeTerminalSessionsIdleSince(Instant idleCutoff, int closeCode, String safeReason);
+
+    /** J1: whether this workspace already has its maximum of terminals (else a refusal was the user's own cap). */
+    boolean workspaceAtTerminalLimit(String workspaceId);
 }

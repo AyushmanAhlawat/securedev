@@ -20,4 +20,10 @@ public interface AuditEventRepository extends TenantRepository<AuditEvent, Long>
     /** Newest first; Pageable limits how many rows come back. */
     List<AuditEvent> findByCompanyIdAndSharedProjectIdOrderByOccurredAtDesc(Long companyId, Long sharedProjectId,
                                                                          Pageable pageable);
+
+    /** J4.6 retention: rows older than the configured retention, every company (and system rows). */
+    @com.securedev.backend.company.AllCompanies("Daily retention job: audit rows older than securedev.audit.retention")
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("DELETE FROM AuditEvent a WHERE a.occurredAt < :cutoff")
+    int deleteOccurredBefore(@org.springframework.data.repository.query.Param("cutoff") java.time.Instant cutoff);
 }

@@ -74,6 +74,9 @@ public class WorkspaceContainerServiceImpl implements WorkspaceContainerService 
      * REQUIRED write would join the already committed transaction and silently never be saved (I3-B1).
      */
     private final TransactionTemplate ownTransactionTemplate;
+    /** J1: per-user cap on running workspaces (null repository = no cap, e.g. in unit tests). */
+    private final com.securedev.backend.workspace.WorkspaceRepository workspaceRepository;
+    private final int maxRunningWorkspacesPerUser;
     private final CompanyContext companyContext;
     /** One lock per workspace: two tabs opening a terminal at once must not create two containers. */
     private final ConcurrentHashMap<String, ReentrantLock> workspaceLocks = new ConcurrentHashMap<>();
@@ -92,6 +95,31 @@ public class WorkspaceContainerServiceImpl implements WorkspaceContainerService 
                                          ApplicationEventPublisher applicationEventPublisher,
                                          WorkspaceWorkTreeGuard workspaceWorkTreeGuard,
                                          CompanyContext companyContext) {
+        this(workspaceService, projectToolchainService, workspaceContainerRepository, workspaceContainerSpecFactory,
+                workspaceContainerRuntime, auditService, workspacePackageNetworkService, workspaceCacheStore,
+                workspaceServicesRunner, workspaceSetupRunner, platformTransactionManager, applicationEventPublisher,
+                workspaceWorkTreeGuard, companyContext, null, UserLimitsProperties.none());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkspaceContainerServiceImpl(WorkspaceService workspaceService,
+                                         ProjectToolchainService projectToolchainService,
+                                         WorkspaceContainerRepository workspaceContainerRepository,
+                                         WorkspaceContainerSpecFactory workspaceContainerSpecFactory,
+                                         WorkspaceContainerRuntime workspaceContainerRuntime,
+                                         AuditService auditService,
+                                         WorkspacePackageNetworkService workspacePackageNetworkService,
+                                         WorkspaceCacheStore workspaceCacheStore,
+                                         WorkspaceServicesRunner workspaceServicesRunner,
+                                         WorkspaceSetupRunner workspaceSetupRunner,
+                                         PlatformTransactionManager platformTransactionManager,
+                                         ApplicationEventPublisher applicationEventPublisher,
+                                         WorkspaceWorkTreeGuard workspaceWorkTreeGuard,
+                                         CompanyContext companyContext,
+                                         com.securedev.backend.workspace.WorkspaceRepository workspaceRepository,
+                                         UserLimitsProperties userLimitsProperties) {
+        this.workspaceRepository = workspaceRepository;
+        this.maxRunningWorkspacesPerUser = workspaceRepository == null ? 0 : userLimitsProperties.maxRunningWorkspacesPerUser();
         this.companyContext = companyContext;
         this.workspaceService = workspaceService;
         this.projectToolchainService = projectToolchainService;
@@ -107,6 +135,26 @@ public class WorkspaceContainerServiceImpl implements WorkspaceContainerService 
         this.workspaceWorkTreeGuard = workspaceWorkTreeGuard;
         this.ownTransactionTemplate = new TransactionTemplate(platformTransactionManager);
         this.ownTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    static final String TOO_MANY_RUNNING_MESSAGE =
+            "You have too many workspaces running. Close one (or let it stop when idle) and try again.";
+
+    /** J1: before a stopped workspace starts, the user's OTHER running workspaces are counted (soft cap). */
+    private void requireRoomForAnotherRunningWorkspace(Long actingUserAccountId, String workspaceId) {
+        if (maxRunningWorkspacesPerUser <= 0) {
+            return;
+        }
+        Long companyId = companyContext.requireCompanyId();
+        long running = workspaceRepository.findAllOfUser(companyId, actingUserAccountId).stream()
+                .map(com.securedev.backend.workspace.Workspace::getWorkspaceId)
+                .filter(otherWorkspaceId -> !otherWorkspaceId.equals(workspaceId))
+                .filter(otherWorkspaceId -> workspaceContainerRepository.findByCompanyIdAndWorkspaceId(companyId, otherWorkspaceId)
+                        .filter(container -> container.getState() == WorkspaceContainerState.RUNNING).isPresent())
+                .count();
+        if (running >= maxRunningWorkspacesPerUser) {
+            throw new com.securedev.backend.config.TooManyRequestsException(TOO_MANY_RUNNING_MESSAGE, java.time.Duration.ofMinutes(1));
+        }
     }
 
     private void saveInOwnTransaction(WorkspaceContainer workspaceContainer) {
@@ -170,6 +218,9 @@ public class WorkspaceContainerServiceImpl implements WorkspaceContainerService 
         WorkspaceContainer workspaceContainer = workspaceContainerRepository.findByCompanyIdAndWorkspaceId(companyContext.requireCompanyId(), workspaceId)
                 .orElseGet(() -> new WorkspaceContainer(companyContext.requireCompanyId(), workspaceId, sharedProjectId));
         boolean wasRunning = workspaceContainer.getState() == WorkspaceContainerState.RUNNING;
+        if (!wasRunning) {
+            requireRoomForAnotherRunningWorkspace(actingUserAccountId, workspaceId);
+        }
         String previousContainerId = workspaceContainer.getContainerId();
         try {
             // Before the container: its network (with the gateway as "packages") must exist.

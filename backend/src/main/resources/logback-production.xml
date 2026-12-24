@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  J4.1/J4.2: production logging (application-production.properties: logging.config=classpath:logback-production.xml).
+  Three files of JSON lines in ${SECUREDEV_LOG_DIR} (default /var/log/securedev), rolled daily and at a size, gzipped,
+  with a total cap; nothing on stdout (systemd would keep it unbounded in the journal).
+    application.log  everything from INFO (not the security events)
+    error.log        WARN and ERROR only
+    security.log     logger "securedev.security": sign-ins, lockouts, access refusals, anti-leak, bypasses (ids only)
+  Development keeps Spring Boot's console logging (this file is not used there).
+-->
+<configuration>
+    <property name="LOG_DIR" value="${SECUREDEV_LOG_DIR:-/var/log/securedev}"/>
+
+    <!-- Each encoder keeps only what a reader needs: time, level, thread, logger, the formatted message,
+         key-values and the throwable (none for security lines). -->
+    <appender name="APPLICATION" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/application.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/application.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+            <withSequenceNumber>false</withSequenceNumber>
+            <withNanoseconds>false</withNanoseconds>
+            <withContext>false</withContext>
+            <withMDC>false</withMDC>
+            <withArguments>false</withArguments>
+            <withMessage>false</withMessage>
+            <withFormattedMessage>true</withFormattedMessage>
+        </encoder>
+    </appender>
+
+    <appender name="ERROR" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>WARN</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/error.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+            <withSequenceNumber>false</withSequenceNumber>
+            <withNanoseconds>false</withNanoseconds>
+            <withContext>false</withContext>
+            <withMDC>false</withMDC>
+            <withArguments>false</withArguments>
+            <withMessage>false</withMessage>
+            <withFormattedMessage>true</withFormattedMessage>
+        </encoder>
+    </appender>
+
+    <appender name="SECURITY" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/security.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/security.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>90</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+            <withSequenceNumber>false</withSequenceNumber>
+            <withNanoseconds>false</withNanoseconds>
+            <withContext>false</withContext>
+            <withMDC>false</withMDC>
+            <withArguments>false</withArguments>
+            <withMessage>false</withMessage>
+            <withFormattedMessage>true</withFormattedMessage>
+            <withThrowable>false</withThrowable>
+        </encoder>
+    </appender>
+
+    <logger name="securedev.security" level="INFO" additivity="false">
+        <appender-ref ref="SECURITY"/>
+    </logger>
+
+    <!-- J4.7 / no data in logs: the driver's text for a constraint violation can hold row values ("Duplicate entry
+         '<value>'"); the exception itself still reaches our handlers, which log its class only. -->
+    <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
+
+    <root level="INFO">
+        <appender-ref ref="APPLICATION"/>
+        <appender-ref ref="ERROR"/>
+    </root>
+</configuration>

@@ -1,5 +1,6 @@
 package com.securedev.backend.file;
 
+import com.securedev.backend.disk.WorkspaceDiskLimits;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
 import com.securedev.backend.audit.AuditedPaths;
@@ -25,11 +26,23 @@ public class WorkspaceFileCreationServiceImpl implements WorkspaceFileCreationSe
     private final WorkspaceFileWriteLimiter workspaceFileWriteLimiter;
     /** Feature C2: the file or folder is made inside the workspace container, never on the host. */
     private final WorkspaceFileHelper workspaceFileHelper;
+    /** J5.1: nothing new in a workspace over its disk limit. */
+    private final WorkspaceDiskLimits workspaceDiskLimits;
 
     public WorkspaceFileCreationServiceImpl(WorkspacePathResolver workspacePathResolver, AuditService auditService,
                                             WorkspaceGitLocks workspaceGitLocks,
                                             WorkspaceFileWriteLimiter workspaceFileWriteLimiter,
                                             WorkspaceFileHelper workspaceFileHelper) {
+        this(workspacePathResolver, auditService, workspaceGitLocks, workspaceFileWriteLimiter, workspaceFileHelper,
+                WorkspaceDiskLimits.none());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkspaceFileCreationServiceImpl(WorkspacePathResolver workspacePathResolver, AuditService auditService,
+                                            WorkspaceGitLocks workspaceGitLocks,
+                                            WorkspaceFileWriteLimiter workspaceFileWriteLimiter,
+                                            WorkspaceFileHelper workspaceFileHelper, WorkspaceDiskLimits workspaceDiskLimits) {
+        this.workspaceDiskLimits = workspaceDiskLimits;
         this.workspacePathResolver = workspacePathResolver;
         this.auditService = auditService;
         this.workspaceGitLocks = workspaceGitLocks;
@@ -43,6 +56,7 @@ public class WorkspaceFileCreationServiceImpl implements WorkspaceFileCreationSe
         byte[] contentBytes = FileContentRules.requireSavableText(text);
         WorkspaceAccessContext workspaceAccessContext = workspacePathResolver.resolveWorkspaceAccess(workspaceId);
         workspaceFileWriteLimiter.recordFileWrite(workspaceAccessContext.projectAccessGrant().userAccountId());
+        workspaceDiskLimits.requireRoomToWrite(workspaceAccessContext.workspaceId());
         return workspaceGitLocks.withWorkspaceGitLock(workspaceAccessContext.workspaceId(), () -> {
             WorkspacePathResolver.NewWorkspacePath newPath =
                     workspacePathResolver.requireCreatablePath(workspaceAccessContext, relativePath);
@@ -65,6 +79,7 @@ public class WorkspaceFileCreationServiceImpl implements WorkspaceFileCreationSe
     public FileNode createFolder(String workspaceId, String relativePath) {
         WorkspaceAccessContext workspaceAccessContext = workspacePathResolver.resolveWorkspaceAccess(workspaceId);
         workspaceFileWriteLimiter.recordFileWrite(workspaceAccessContext.projectAccessGrant().userAccountId());
+        workspaceDiskLimits.requireRoomToWrite(workspaceAccessContext.workspaceId());
         return workspaceGitLocks.withWorkspaceGitLock(workspaceAccessContext.workspaceId(), () -> {
             WorkspacePathResolver.NewWorkspacePath newPath =
                     workspacePathResolver.requireCreatablePath(workspaceAccessContext, relativePath);

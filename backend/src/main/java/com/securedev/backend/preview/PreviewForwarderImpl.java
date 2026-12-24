@@ -235,7 +235,7 @@ public class PreviewForwarderImpl implements PreviewForwarder {
         for (String pair : cookieHeader.split(";")) {
             String trimmed = pair.trim();
             String name = trimmed.contains("=") ? trimmed.substring(0, trimmed.indexOf('=')).trim() : trimmed;
-            if (trimmed.isEmpty() || name.equals(PreviewOriginHandlerImpl.PREVIEW_COOKIE_NAME)
+            if (trimmed.isEmpty() || PreviewOriginHandlerImpl.isPreviewCookie(name)
                     || name.equalsIgnoreCase("JSESSIONID") || name.equalsIgnoreCase("XSRF-TOKEN")) {
                 continue;
             }
@@ -248,7 +248,7 @@ public class PreviewForwarderImpl implements PreviewForwarder {
     static boolean isSafeSetCookie(String setCookie, String previewHost) {
         String[] parts = setCookie.split(";");
         String name = parts[0].contains("=") ? parts[0].substring(0, parts[0].indexOf('=')).trim() : parts[0].trim();
-        if (name.equals(PreviewOriginHandlerImpl.PREVIEW_COOKIE_NAME) || name.equalsIgnoreCase("JSESSIONID")) {
+        if (PreviewOriginHandlerImpl.isPreviewCookie(name) || name.equalsIgnoreCase("JSESSIONID")) {
             return false;
         }
         for (int index = 1; index < parts.length; index++) {

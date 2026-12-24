@@ -26,7 +26,9 @@ public enum AlertType {
     GITHUB_ACCESS_REMOVED(AlertSeverity.CRITICAL),
     INSTALLATION_SUSPENDED(AlertSeverity.CRITICAL),
     PROJECT_DISABLED(AlertSeverity.WARNING),
-    PROJECT_ENABLED(AlertSeverity.INFO);
+    PROJECT_ENABLED(AlertSeverity.INFO),
+    /** J5.1: a workspace or one of its services reached its warning level or its disk limit. */
+    DISK_LIMIT(AlertSeverity.WARNING);
 
     private final AlertSeverity severity;
 

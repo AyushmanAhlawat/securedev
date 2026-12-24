@@ -31,6 +31,8 @@ public class GithubController {
     private final AuditService auditService;
     private final GithubConnectService githubConnectService;
     private final GithubIdentityLinkService githubIdentityLinkService;
+    /** #9: the old OAuth-App sign-in (no OAuth state); off unless SECUREDEV_LEGACY_GITHUB_SIGNIN=true (never in production). */
+    private final boolean legacySignInEnabled;
 
     public GithubController(
             GithubOAuthService githubOAuthService,
@@ -38,7 +40,10 @@ public class GithubController {
             UserSessionService userSessionService,
             AuditService auditService,
             GithubConnectService githubConnectService,
-            GithubIdentityLinkService githubIdentityLinkService) {
+            GithubIdentityLinkService githubIdentityLinkService,
+            @org.springframework.beans.factory.annotation.Value("${securedev.auth.legacy-github-signin:false}")
+            boolean legacySignInEnabled) {
+        this.legacySignInEnabled = legacySignInEnabled;
         this.githubIdentityLinkService = githubIdentityLinkService;
         this.githubConnectService = githubConnectService;
         this.githubOAuthService = githubOAuthService;
@@ -49,6 +54,7 @@ public class GithubController {
 
     @GetMapping("/connect")
     public ResponseEntity<Void> connect() {
+        requireLegacySignIn();
 
         String authorizationUrl =
                 githubOAuthService.getAuthorizationUrl();
@@ -88,6 +94,7 @@ public class GithubController {
             return ResponseEntity.status(302).header("Location",
                     githubConnectService.callbackPageUrl(GithubConnectService.ConnectResult.INSTALLED)).build();
         }
+        requireLegacySignIn();
         if (code == null || code.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The GitHub sign-in did not finish");
         }
@@ -111,5 +118,12 @@ public class GithubController {
         return ResponseEntity.ok(
                 "Signed in to SecureDev as " + signedInUserAccount.getGithubLogin()
         );
+    }
+
+    /** Switched off: the old sign-in does not exist (404), like any unknown route. */
+    private void requireLegacySignIn() {
+        if (!legacySignInEnabled) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

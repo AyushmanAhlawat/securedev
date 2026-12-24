@@ -1,5 +1,6 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.disk.WorkspaceDiskLimits;
 import com.securedev.backend.config.TooManyRequestsException;
 import com.securedev.backend.projectservices.dto.WorkspaceSetupLogResponse;
 import com.securedev.backend.terminal.RunningWorkspaceContainer;
@@ -38,18 +39,32 @@ public class WorkspaceSetupRerunServiceImpl implements WorkspaceSetupRerunServic
     private final WorkspaceContainerService workspaceContainerService;
     private final WorkspaceSetupRunner workspaceSetupRunner;
     private final Clock clock;
+    /** J5.1: setup installs dependencies: refused over the disk limit. */
+    private final WorkspaceDiskLimits workspaceDiskLimits;
     /** Accepted requests per workspace (in memory, per server instance, like the other limits). */
     private final Map<String, Deque<Instant>> acceptedRequestsByWorkspace = new ConcurrentHashMap<>();
+
+    public WorkspaceSetupRerunServiceImpl(WorkspaceService workspaceService,
+                                          WorkspaceContainerService workspaceContainerService,
+                                          WorkspaceSetupRunner workspaceSetupRunner) {
+        this(workspaceService, workspaceContainerService, workspaceSetupRunner, Clock.systemUTC(), WorkspaceDiskLimits.none());
+    }
 
     @Autowired
     public WorkspaceSetupRerunServiceImpl(WorkspaceService workspaceService,
                                           WorkspaceContainerService workspaceContainerService,
-                                          WorkspaceSetupRunner workspaceSetupRunner) {
-        this(workspaceService, workspaceContainerService, workspaceSetupRunner, Clock.systemUTC());
+                                          WorkspaceSetupRunner workspaceSetupRunner, WorkspaceDiskLimits workspaceDiskLimits) {
+        this(workspaceService, workspaceContainerService, workspaceSetupRunner, Clock.systemUTC(), workspaceDiskLimits);
     }
 
     WorkspaceSetupRerunServiceImpl(WorkspaceService workspaceService, WorkspaceContainerService workspaceContainerService,
                                    WorkspaceSetupRunner workspaceSetupRunner, Clock clock) {
+        this(workspaceService, workspaceContainerService, workspaceSetupRunner, clock, WorkspaceDiskLimits.none());
+    }
+
+    WorkspaceSetupRerunServiceImpl(WorkspaceService workspaceService, WorkspaceContainerService workspaceContainerService,
+                                   WorkspaceSetupRunner workspaceSetupRunner, Clock clock, WorkspaceDiskLimits workspaceDiskLimits) {
+        this.workspaceDiskLimits = workspaceDiskLimits;
         this.workspaceService = workspaceService;
         this.workspaceContainerService = workspaceContainerService;
         this.workspaceSetupRunner = workspaceSetupRunner;
@@ -60,6 +75,7 @@ public class WorkspaceSetupRerunServiceImpl implements WorkspaceSetupRerunServic
     public WorkspaceSetupLogResponse requestRerun(Long actingUserAccountId, String workspaceId) {
         WorkspaceAccessContext workspaceAccessContext = workspaceService.requireWorkspaceAccess(actingUserAccountId, workspaceId);
         workspaceAccessContext.projectAccessGrant().requireCodeWrite(); // Feature O3
+        workspaceDiskLimits.requireRoomToWrite(workspaceId);
         Long sharedProjectId = workspaceAccessContext.projectAccessGrant().sharedProjectId();
         requireStartable(workspaceSetupRunner.checkRerun(workspaceId, sharedProjectId));
         Instant now = clock.instant();

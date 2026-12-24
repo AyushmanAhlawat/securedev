@@ -1,5 +1,6 @@
 package com.securedev.backend.file;
 
+import com.securedev.backend.disk.WorkspaceDiskLimits;
 import com.securedev.backend.antileak.WorkspaceFileReadLimiter;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -25,6 +26,8 @@ public class WorkspaceFileContentServiceImpl implements WorkspaceFileContentServ
     /** Saves take the workspace's git lock: never a write in the middle of an update, and If-Match is atomic. */
     private final WorkspaceGitLocks workspaceGitLocks;
     private final WorkspaceFileWriteLimiter workspaceFileWriteLimiter;
+    /** J5.1: no saves in a workspace over its disk limit. */
+    private final WorkspaceDiskLimits workspaceDiskLimits;
     /** Feature C2: reads and saves run inside the workspace container, never on the host. */
     private final WorkspaceFileHelper workspaceFileHelper;
 
@@ -36,6 +39,18 @@ public class WorkspaceFileContentServiceImpl implements WorkspaceFileContentServ
                                            WorkspaceGitLocks workspaceGitLocks,
                                            WorkspaceFileWriteLimiter workspaceFileWriteLimiter,
                                            WorkspaceFileHelper workspaceFileHelper) {
+        this(workspacePathResolver, auditService, workspaceFileReadLimiter, workspaceGitLocks, workspaceFileWriteLimiter,
+                workspaceFileHelper, WorkspaceDiskLimits.none());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkspaceFileContentServiceImpl(WorkspacePathResolver workspacePathResolver,
+                                           AuditService auditService,
+                                           WorkspaceFileReadLimiter workspaceFileReadLimiter,
+                                           WorkspaceGitLocks workspaceGitLocks,
+                                           WorkspaceFileWriteLimiter workspaceFileWriteLimiter,
+                                           WorkspaceFileHelper workspaceFileHelper, WorkspaceDiskLimits workspaceDiskLimits) {
+        this.workspaceDiskLimits = workspaceDiskLimits;
         this.workspacePathResolver = workspacePathResolver;
         this.auditService = auditService;
         this.workspaceFileReadLimiter = workspaceFileReadLimiter;
@@ -78,6 +93,7 @@ public class WorkspaceFileContentServiceImpl implements WorkspaceFileContentServ
         byte[] contentBytes = FileContentRules.requireSavableText(newContent);
         WorkspaceAccessContext workspaceAccessContext = workspacePathResolver.resolveWorkspaceAccess(workspaceId);
         workspaceFileWriteLimiter.recordFileWrite(workspaceAccessContext.projectAccessGrant().userAccountId());
+        workspaceDiskLimits.requireRoomToWrite(workspaceAccessContext.workspaceId());
         // 403 for a folder member's read-only build file (readable, never saved).
         String savedPath = workspacePathResolver.requireSavablePath(workspaceAccessContext, relativePath);
         return workspaceGitLocks.withWorkspaceGitLock(workspaceAccessContext.workspaceId(), () -> {

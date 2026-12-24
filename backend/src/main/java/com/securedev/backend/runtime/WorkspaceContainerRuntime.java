@@ -47,6 +47,11 @@ public interface WorkspaceContainerRuntime {
     /** Docker's CPU architecture, e.g. "aarch64" or "x86_64". */
     String dockerArchitecture();
 
+    /** J1: the daemon's confinement (rootless, seccomp, AppArmor) for the production start-up checks. */
+    default DockerHostSecurity dockerHostSecurity() {
+        throw new WorkspaceContainerRuntimeException("Docker info is not available");
+    }
+
     // ---------- Feature I2: networks and long-running service containers ----------
 
     /**
@@ -169,4 +174,12 @@ public interface WorkspaceContainerRuntime {
 
     /** Feature I4: asks a managed infrastructure container to reload its configuration (SIGHUP only). */
     void reloadInfrastructureContainer(String containerId);
+
+    /**
+     * J5.2: removes untagged ("dangling") images carrying this label filter ("key" or "key=value"), e.g. the previous
+     * build of a rebuilt SecureDev image; an image still used by a container stays. Returns how many went.
+     */
+    default int removeDanglingImages(String labelFilter) {
+        throw new UnsupportedOperationException("Not supported by this runtime");
+    }
 }

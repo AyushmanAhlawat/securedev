@@ -1,5 +1,6 @@
 package com.securedev.backend.projectservices;
 
+import com.securedev.backend.disk.WorkspaceDiskLimits;
 import com.securedev.backend.company.CompanyContext;
 import com.securedev.backend.company.CompanyFolders;
 import com.securedev.backend.projectservices.dto.WorkspaceServicesStatusResponse;
@@ -50,6 +51,8 @@ public class WorkspaceServicesRunnerImpl implements WorkspaceServicesRunner {
     private final WorkspaceContainerRuntime workspaceContainerRuntime;
     private final CompanyFolders companyFolders;
     private final CompanyContext companyContext;
+    /** J5.1: a service whose data folder is over its limit is not started (a running one keeps running). */
+    private final WorkspaceDiskLimits workspaceDiskLimits;
 
     public WorkspaceServicesRunnerImpl(ProjectServicesService projectServicesService,
                                        ProjectServicesProperties projectServicesProperties,
@@ -58,6 +61,19 @@ public class WorkspaceServicesRunnerImpl implements WorkspaceServicesRunner {
                                        WorkspaceServiceFailureStore workspaceServiceFailureStore,
                                        CompanyFolders companyFolders,
                                        CompanyContext companyContext) {
+        this(projectServicesService, projectServicesProperties, serviceContainerSpecFactory, workspaceContainerRuntime,
+                workspaceServiceFailureStore, companyFolders, companyContext, WorkspaceDiskLimits.none());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkspaceServicesRunnerImpl(ProjectServicesService projectServicesService,
+                                       ProjectServicesProperties projectServicesProperties,
+                                       ServiceContainerSpecFactory serviceContainerSpecFactory,
+                                       WorkspaceContainerRuntime workspaceContainerRuntime,
+                                       WorkspaceServiceFailureStore workspaceServiceFailureStore,
+                                       CompanyFolders companyFolders,
+                                       CompanyContext companyContext, WorkspaceDiskLimits workspaceDiskLimits) {
+        this.workspaceDiskLimits = workspaceDiskLimits;
         this.companyContext = companyContext;
         this.workspaceServiceFailureStore = workspaceServiceFailureStore;
         this.projectServicesService = projectServicesService;
@@ -82,6 +98,11 @@ public class WorkspaceServicesRunnerImpl implements WorkspaceServicesRunner {
                     projectServicesProperties.approvedImages().get(service.image());
             if (approvedImage == null) {
                 recordFailure(workspaceId, service.alias(), IMAGE_NO_LONGER_APPROVED_REASON);
+                continue;
+            }
+            if (workspaceDiskLimits.serviceDataOverLimit(workspaceId, service.alias())
+                    && existingServices.stream().noneMatch(existing -> existing.alias().equals(service.alias()) && existing.running())) {
+                recordFailure(workspaceId, service.alias(), WorkspaceDiskLimits.SERVICE_OVER_LIMIT_MESSAGE);
                 continue;
             }
             try {

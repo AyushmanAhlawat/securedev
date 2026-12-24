@@ -1,0 +1,10 @@
+{
+  "default-address-pools": [
+    { "base": "10.210.0.0/16", "size": 24 }
+  ],
+  "log-driver": "local",
+  "log-opts": { "max-size": "10m", "max-file": "3" },
+  "no-new-privileges": true,
+  "icc": false,
+  "live-restore": false
+}
