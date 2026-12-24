@@ -86,7 +86,7 @@ public class RoleServiceImpl implements RoleService {
             RoleAssignment assignment = new RoleAssignment(builtIn, null);
             roles.add(new RoleResponse(builtIn.name(), null, BUILT_IN_NAMES.get(builtIn), true,
                     keysOf(BuiltInRoles.permissionsOf(builtIn)), memberCounts.getOrDefault(builtIn.name(), 0L),
-                    mayGrant(caller, assignment)));
+                    mayGrant(caller, assignment), RoleRank.valueOf(builtIn.name()).name()));
         }
         for (CustomRole customRole : customRoleRepository.findAllByCompanyIdOrderByRoleNameAsc(caller.getCompanyId())) {
             roles.add(toResponse(customRole, caller,
@@ -106,8 +106,9 @@ public class RoleServiceImpl implements RoleService {
         String name = requireName(request, caller.getCompanyId(), null);
         Set<Permission> permissions = requirePermissions(request);
         requireSubset(caller, permissions);
-        CustomRole customRole = customRoleRepository.save(new CustomRole(caller.getCompanyId(), name, permissions,
-                caller.getUserAccountId(), clock.instant()));
+        CustomRole newRole = new CustomRole(caller.getCompanyId(), name, permissions, caller.getUserAccountId(), clock.instant());
+        newRole.rank(requireRank(caller, request));
+        CustomRole customRole = customRoleRepository.save(newRole);
         auditService.recordAuditEvent(AuditEventType.ROLE_CREATED, caller.getUserAccountId(), null,
                 name + ": " + permissions.size() + " permission(s)");
         return toResponse(customRole, caller, 0);
@@ -123,6 +124,9 @@ public class RoleServiceImpl implements RoleService {
         Set<Permission> permissions = requirePermissions(request);
         requireSubset(caller, permissions);
         customRole.change(name, permissions, clock.instant());
+        if (request.rank() != null) {
+            customRole.rank(requireRank(caller, request));
+        }
         // Its members may have lost permissions (e.g. project.code.write): their sessions are checked after the commit.
         userAccountRepository.findAllByCompanyIdAndCustomRoleId(caller.getCompanyId(), customRoleId)
                 .forEach(member -> applicationEventPublisher.publishEvent(
@@ -202,10 +206,24 @@ public class RoleServiceImpl implements RoleService {
         return permissionService.mayGrant(granter, permissionsOf(roleAssignment));
     }
 
+    /** Feature M: ADMIN/DEVELOPER/VIEWER, and not above the caller's own rank (no escalation). */
+    private RoleRank requireRank(UserAccount caller, CustomRoleRequest request) {
+        RoleRank rank;
+        try {
+            rank = RoleRank.customRank(request.rank());
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The rank must be ADMIN, DEVELOPER or VIEWER");
+        }
+        if (permissionService.rankOf(caller).isBelow(rank)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot give a role a rank above your own");
+        }
+        return rank;
+    }
+
     private RoleResponse toResponse(CustomRole customRole, UserAccount caller, long memberCount) {
         return new RoleResponse(CompanyRole.CUSTOM.name(), customRole.getCustomRoleId(), customRole.getRoleName(),
                 false, keysOf(customRole.permissions()), memberCount,
-                permissionService.mayGrant(caller, customRole.permissions()));
+                permissionService.mayGrant(caller, customRole.permissions()), customRole.rank().name());
     }
 
     private CustomRole requireCustomRole(Long companyId, Long customRoleId) {

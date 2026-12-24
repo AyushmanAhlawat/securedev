@@ -206,9 +206,10 @@ class SignedInFeatureFlowsApiTest {
                 .content("{\"previewEnabled\":true}"), 200);
         owner.send(get(ws + "/previews"), 200);
 
-        // K: announcements and the update check; G: a signed webhook for this installation is processed.
-        owner.postJson("/api/v1/projects/" + projectId + "/announcements",
-                "{\"title\":\"Flow\",\"body\":\"Done\",\"category\":\"NOTICE\"}", 201);
+        // M: a project-channel message (was K's announcement); K: the update check; G: a signed webhook is processed.
+        owner.postJson("/api/v1/messages", "{\"level\":\"INFO\",\"audience\":\"PROJECT\",\"projectId\":" + projectId
+                + ",\"subject\":\"Flow\",\"body\":\"Done\"}", 201);
+        owner.send(get("/api/v1/projects/" + projectId + "/channel"), 200);
         owner.send(get("/api/v1/me/notifications"), 200);
         owner.send(get(ws + "/sync-status"), 200);
         remote.pushFile("src/FromMain.java", "class FromMain {}\n");

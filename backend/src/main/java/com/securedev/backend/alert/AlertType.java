@@ -8,27 +8,29 @@ package com.securedev.backend.alert;
 public enum AlertType {
     ACCESS_CHANGED(AlertSeverity.INFO),
     DEFAULT_BRANCH_UPDATED(AlertSeverity.INFO),
-    SETUP_FAILED(AlertSeverity.WARNING),
-    TEST_FAILED(AlertSeverity.WARNING),
-    TEST_GATE_BYPASSED(AlertSeverity.WARNING),
-    SERVICE_FAILED(AlertSeverity.WARNING),
+    SETUP_FAILED(AlertSeverity.IMPORTANT),
+    TEST_FAILED(AlertSeverity.IMPORTANT),
+    TEST_GATE_BYPASSED(AlertSeverity.IMPORTANT),
+    SERVICE_FAILED(AlertSeverity.IMPORTANT),
     PREVIEW_DISABLED(AlertSeverity.INFO),
     PREVIEW_ENABLED(AlertSeverity.INFO),
     ANTI_LEAK_SETTINGS_CHANGED(AlertSeverity.INFO),
     SESSION_NEW(AlertSeverity.INFO),
-    PASSWORD_CHANGED(AlertSeverity.WARNING),
-    GITHUB_IDENTITY_UNLINKED(AlertSeverity.WARNING),
+    PASSWORD_CHANGED(AlertSeverity.IMPORTANT),
+    GITHUB_IDENTITY_UNLINKED(AlertSeverity.IMPORTANT),
     INVITE_ACCEPTED(AlertSeverity.INFO),
     MEMBER_REMOVED(AlertSeverity.INFO),
     SECURITY_ACCOUNT_LOCKED(AlertSeverity.CRITICAL),
-    SECURITY_BACKUP_CODE_USED(AlertSeverity.WARNING),
+    SECURITY_BACKUP_CODE_USED(AlertSeverity.IMPORTANT),
     SECURITY_BULK_READ(AlertSeverity.CRITICAL),
     GITHUB_ACCESS_REMOVED(AlertSeverity.CRITICAL),
     INSTALLATION_SUSPENDED(AlertSeverity.CRITICAL),
-    PROJECT_DISABLED(AlertSeverity.WARNING),
+    PROJECT_DISABLED(AlertSeverity.IMPORTANT),
     PROJECT_ENABLED(AlertSeverity.INFO),
     /** J5.1: a workspace or one of its services reached its warning level or its disk limit. */
-    DISK_LIMIT(AlertSeverity.WARNING);
+    DISK_LIMIT(AlertSeverity.IMPORTANT),
+    /** Feature M: a message from a member (its level is the message's; this default is not used). */
+    MESSAGE(AlertSeverity.INFO);
 
     private final AlertSeverity severity;
 

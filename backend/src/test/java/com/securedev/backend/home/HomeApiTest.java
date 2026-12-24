@@ -1,5 +1,6 @@
 package com.securedev.backend.home;
 
+import com.securedev.backend.notification.ProjectNotification;
 import com.jayway.jsonpath.JsonPath;
 import com.securedev.backend.audit.AuditEventType;
 import com.securedev.backend.audit.AuditService;
@@ -56,6 +57,7 @@ class HomeApiTest {
     @Autowired private ProjectMemberRepository projectMemberRepository;
     @Autowired private AuditService auditService;
     @Autowired private CompanyContext companyContext;
+    @Autowired private com.securedev.backend.notification.ProjectNotificationRepository projectNotificationRepository;
 
     private Long companyId;
     private String suffix;
@@ -107,11 +109,9 @@ class HomeApiTest {
             auditService.recordAuditEvent(AuditEventType.PULL_REQUEST_OPENED, owner.getUserAccountId(),
                     docs.getSharedProjectId(), "branch -> main PR #1");
         });
-        // Updates: a release note in docs only.
-        mockMvc.perform(post("/api/v1/projects/{id}/announcements", docs.getSharedProjectId()).session(sessionOf(owner))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"v2 is out\",\"body\":\"Read the notes.\",\"category\":\"RELEASE\"}"))
-                .andExpect(status().isCreated());
+        // Updates: a default-branch update in docs only (announcements are project-channel messages since M).
+        companyContext.runAs(companyId, () -> projectNotificationRepository.save(ProjectNotification.defaultBranchUpdated(
+                companyId, docs.getSharedProjectId(), "v2 is out", "a".repeat(40), 3, 7)));
 
         // Another company with its own project, activity and announcement: never on this company's Home.
         Long otherCompany = testTenants.newCompanyId();
@@ -129,7 +129,7 @@ class HomeApiTest {
         assertEquals(List.of(true, true), JsonPath.read(home, "$.projects[*].canManageAccess"));
         assertEquals(List.of(2, 3), JsonPath.read(home, "$.projects[*].memberCount"));
         assertEquals(List.of("v2 is out"), JsonPath.read(home, "$.updates[*].title"));
-        assertEquals(List.of("RELEASE"), JsonPath.read(home, "$.updates[*].category"));
+        assertEquals(List.of("MAIN_UPDATED"), JsonPath.read(home, "$.updates[*].type"));
         assertEquals(List.of("PULL_REQUEST_OPENED"), JsonPath.read(home, "$.myActivity[*].type"));
         assertEquals(List.of("Olive Owner", "Dev Eloper"), JsonPath.read(home, "$.teamActivity[*].actorName"));
         assertEquals(5, (Integer) JsonPath.read(home, "$.admin.memberCount"));

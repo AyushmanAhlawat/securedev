@@ -28,7 +28,9 @@ export const appConfig = {
     onboardingPrefix: "/onboarding",
     workspace: "/workspace",
     settingsMembers: "/settings/members",
+    /** Feature M: the old /alerts page now opens the inbox (system alerts are part of it). */
     alerts: "/alerts",
+    inbox: "/inbox",
     settingsProfile: "/settings/profile",
     settingsCompany: "/settings/company",
     settingsGithub: "/settings/github",
@@ -44,6 +46,10 @@ export const appConfig = {
   githubPopup: { width: 1000, height: 800, pollIntervalMs: 3000 },
   /** The bell asks for the unread count this often while the tab is visible (SSE/WebSocket later: J). */
   alertPollIntervalMs: 60_000,
+  /** Every list (inbox, alerts, updates, activity, project channel): first page size and the panel's fixed height. */
+  lists: { pageSize: 10, panelMaxHeight: "28rem" },
+  /** Feature M: messages outside a project use these anti-leak defaults (a project's own settings win). */
+  messages: { defaultCopyLineLimit: 10, defaultWatermark: true, subjectMaxLength: 160, bodyMaxLength: 4000 },
   /** Workspace page: how often a workspace being prepared is asked about; the editor's file size limit (server's too). */
   workspace: {
     preparePollIntervalMs: 2000,

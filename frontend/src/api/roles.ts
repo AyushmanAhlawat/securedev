@@ -11,7 +11,11 @@ export type Role = {
   memberCount: number;
   /** May the signed-in member give this role to someone (no escalation). */
   grantable: boolean;
+  /** Feature M: OWNER > ADMIN > DEVELOPER > VIEWER; a custom role is ranked like ADMIN, DEVELOPER or VIEWER. */
+  rank: RoleRank;
 };
+
+export type RoleRank = "OWNER" | "ADMIN" | "DEVELOPER" | "VIEWER";
 
 export type RolesOverview = { permissions: PermissionInfo[]; roles: Role[] };
 
@@ -28,8 +32,8 @@ export function parseRoleValue(value: string): { role: string; customRoleId: num
 /** Feature O3: built-in and custom roles. */
 export const rolesApi = {
   list: (signal?: AbortSignal) => api.get<RolesOverview>("/api/v1/roles", signal),
-  create: (name: string, permissions: string[]) => api.post<Role>("/api/v1/roles", { name, permissions }),
-  update: (customRoleId: number, name: string, permissions: string[]) =>
-    api.put<Role>(`/api/v1/roles/${customRoleId}`, { name, permissions }),
+  create: (name: string, permissions: string[], rank: RoleRank) => api.post<Role>("/api/v1/roles", { name, permissions, rank }),
+  update: (customRoleId: number, name: string, permissions: string[], rank: RoleRank) =>
+    api.put<Role>(`/api/v1/roles/${customRoleId}`, { name, permissions, rank }),
   remove: (customRoleId: number) => api.delete<void>(`/api/v1/roles/${customRoleId}`),
 };

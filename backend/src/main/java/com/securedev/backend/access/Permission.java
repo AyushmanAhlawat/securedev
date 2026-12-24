@@ -18,13 +18,16 @@ public enum Permission {
     AUDIT_VIEW("audit.view", Scope.PROJECT, "See audit events and package requests"),
     PROJECT_MEMBERS_MANAGE("project.members.manage", Scope.PROJECT, "Give and take away project access"),
     PROJECT_SETTINGS_MANAGE("project.settings.manage", Scope.PROJECT,
-            "Change build files, toolchains, copy limits and announcements"),
+            "Change build files, toolchains and copy limits"),
     PROJECT_SERVICES_CONFIRM("project.services.confirm", Scope.PROJECT, "Confirm a project's services"),
     PROJECT_PREVIEW_MANAGE("project.preview.manage", Scope.PROJECT, "Switch app previews on or off"),
     PROJECT_CODE_WRITE("project.code.write", Scope.PROJECT,
             "Change code: save files, terminal, commit, push, pull requests, previews, setup"),
     PROJECT_TESTS_BYPASS("project.tests.bypass", Scope.PROJECT,
-            "Push or open a pull request without passing tests (with a reason; owners are told)");
+            "Push or open a pull request without passing tests (with a reason; owners are told)"),
+    MESSAGES_IMPORTANT("messages.important", Scope.COMPANY,
+            "Send IMPORTANT messages (to their projects, or company-wide with messages.broadcast)"),
+    MESSAGES_BROADCAST("messages.broadcast", Scope.COMPANY, "Send messages to the whole company");
 
     public enum Scope { COMPANY, PROJECT }
 

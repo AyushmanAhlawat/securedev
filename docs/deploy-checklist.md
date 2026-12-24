@@ -164,7 +164,13 @@ origin; no trusted proxy; a listener not on 127.0.0.1; previews not https, witho
 app's domain; `GITHUB_WEBHOOK_SECRET` shorter than 20 characters or `SECUREDEV_INSTANCE_ID` still `local`; a user
 store with a generated password.
 
-### 2.4 Browser checks after the first deploy
+### 2.4 Fonts (go-live item: done 24 Dec)
+- [x] No external font or CDN: Inter (400/500/600/700) and JetBrains Mono (400/500/600), latin + latin-ext, woff2,
+  bundled from the pinned `@fontsource` packages; the Caddy CSP has `font-src 'self'` and `style-src` without Google.
+  `npm run build` fails when the bundle names a font/CDN host or loads anything from another host
+  (`frontend/scripts/check-build-assets.mjs`).
+
+### 2.5 Browser checks after the first deploy
 - The editor (Monaco with its workers), the terminal (xterm, WebSocket) and fonts load with no CSP errors in the
   console (TypeScript's worker may need `'unsafe-eval'` for some features: if the console reports it, it is a J
   follow-up, not a reason to loosen the page's own `script-src`).
@@ -273,6 +279,9 @@ Host disk alarm (all of SecureDev): `df -h /opt/securedev /var/lib /var/log` wee
 
 ### 4.3 Image scan
 Before go-live and after every rebuild: `docker/scan-images.sh` (exit 1 = a CRITICAL finding with a fix).
+
+**Status 24 Dec: met** — every image has 0 fixable CRITICAL (gateways rebuilt with the pinned package layer below;
+`docs/image-scan.md`). Re-scan again right before go-live.
 
 **Go-live rule (decided 24 Dec): 0 fixable CRITICAL findings.** Re-scan right before go-live. If the gateways'
 upstream base (`nginxinc/nginx-unprivileged:stable-alpine`) still has not been fixed then, add to both gateway

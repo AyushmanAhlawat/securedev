@@ -195,5 +195,9 @@ public enum AuditEventType {
      *  why the gate blocked, and the person's reason (capped, one line). */
     TEST_GATE_BYPASSED,
     /** Feature T: in WARN mode, a push / pull request went out without passing tests. Target: branch, sha7, why. */
-    TEST_GATE_WARNING
+    TEST_GATE_WARNING,
+    /** Feature M: a message was sent. Target: metadata only, "level=INFO audience=PROJECT recipients=N" (never text). */
+    MESSAGE_SENT,
+    /** Feature M: a member muted or unmuted a project channel or a sender. Target: "mute PROJECT 12" / "unmute SENDER 7". */
+    MESSAGE_MUTE_CHANGED
 }

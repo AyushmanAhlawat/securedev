@@ -4,7 +4,8 @@ import type { Me, OnboardingStep } from "@/api/session";
 /** Every permission (an OWNER's). */
 export const OWNER_PERMISSIONS = ["audit.view", "company.settings.manage", "github.manage", "members.invite",
   "members.manage", "project.code.write", "project.members.manage", "project.preview.manage", "project.services.confirm",
-  "project.settings.manage", "projects.create", "projects.manage", "roles.manage"] as const;
+  "project.settings.manage", "projects.create", "projects.manage", "roles.manage", "messages.important",
+  "messages.broadcast"] as const;
 
 /** A signed-in user as GET /api/v1/me answers; owners hold every permission, others are developers. */
 export function meFor(nextStep: OnboardingStep, { owner = true } = {}): Me {
@@ -25,7 +26,9 @@ export function meFor(nextStep: OnboardingStep, { owner = true } = {}): Me {
 type Answer = { status: number; body?: unknown };
 
 /** Answers every signed-in page needs besides its own data: the bell's unread count. */
-export const BELL: Record<string, Answer> = { "/api/v1/me/alerts/unread-count": { status: 200, body: { unreadCount: 0 } } };
+export const BELL: Record<string, Answer> = {
+  "/api/v1/messages/unread-counts": { status: 200, body: { all: 0, critical: 0, important: 0, info: 0 } },
+};
 
 /**
  * Replaces fetch: each path answers from the table (unknown paths fail the test); every call is recorded.
@@ -50,7 +53,8 @@ export function fakeApi(table: Record<string, Answer | (() => Answer)>) {
 /** Roles as GET /api/v1/roles answers for an owner (everything grantable) or a limited inviter. */
 export function rolesFor({ ownerView = true } = {}) {
   const role = (r: string, name: string, permissions: string[], grantable: boolean, customRoleId: number | null = null) =>
-    ({ role: r, customRoleId, name, builtIn: r !== "CUSTOM", permissions, memberCount: 1, grantable });
+    ({ role: r, customRoleId, name, builtIn: r !== "CUSTOM", permissions, memberCount: 1, grantable,
+      rank: r === "CUSTOM" ? "DEVELOPER" : r });
   return {
     permissions: [
       { key: "members.invite", scope: "COMPANY", description: "Invite people to the company" },

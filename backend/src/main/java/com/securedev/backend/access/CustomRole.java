@@ -4,6 +4,8 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import jakarta.persistence.Convert;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -39,6 +41,11 @@ public class CustomRole {
     @Convert(converter = PermissionConverter.class)
     private Set<Permission> permissions = new HashSet<>();
 
+    /** Feature M: ranked like ADMIN, DEVELOPER or VIEWER (anti-spam rules); never OWNER. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_rank", nullable = false, length = 10)
+    private RoleRank rank = RoleRank.DEVELOPER;
+
     @Column(name = "created_by_user_account_id")
     private Long createdByUserAccountId;
 
@@ -65,6 +72,18 @@ public class CustomRole {
         this.permissions.clear();
         this.permissions.addAll(permissions);
         this.updatedAt = now;
+    }
+
+    public RoleRank rank() {
+        return rank;
+    }
+
+    /** Feature M: the rank; set when created or changed (callers check it is not above their own). */
+    public void rank(RoleRank rank) {
+        if (rank == RoleRank.OWNER) {
+            throw new IllegalArgumentException("A custom role cannot have the owner's rank");
+        }
+        this.rank = rank;
     }
 
     public Set<Permission> permissions() {

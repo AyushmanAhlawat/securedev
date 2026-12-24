@@ -168,9 +168,18 @@ class SchemaMigrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM workspace_view_states", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM workspace_test_runs", Integer.class));
 
-        // V8: existing announcements are NOTICE; alerts need a known severity; categories are checked.
-        assertEquals(List.of("NOTICE"), jdbc.queryForList(
-                "SELECT category FROM project_notifications WHERE notification_type = 'ANNOUNCEMENT'", String.class));
+        // V8 then V13 (Feature M): the announcement became a project-channel message (NOTICE → INFO) and left the
+        // notifications; categories are still checked; alerts need a known level (WARNING is now IMPORTANT).
+        assertEquals(List.of("Hello|Welcome|INFO|PROJECT|1|1"), jdbc.queryForList("SELECT CONCAT(subject, '|', body, '|', "
+                + "message_level, '|', audience_kind, '|', shared_project_id, '|', sender_user_account_id) FROM messages",
+                String.class));
+        assertEquals(List.of(companyId), jdbc.queryForList("SELECT company_id FROM messages", Long.class));
+        assertEquals(List.of("MAIN_UPDATED"), jdbc.queryForList("SELECT notification_type FROM project_notifications",
+                String.class));
+        jdbc.update("INSERT INTO user_alerts (company_id, recipient_user_account_id, alert_type, severity, title, created_at) "
+                + "VALUES (?, 1, 'SESSION_NEW', 'IMPORTANT', 'New sign-in', CURRENT_TIMESTAMP)", companyId);
+        assertThrows(Exception.class, () -> jdbc.update("INSERT INTO user_alerts (company_id, recipient_user_account_id, "
+                + "alert_type, severity, title, created_at) VALUES (?, 1, 'SESSION_NEW', 'WARNING', 'x', CURRENT_TIMESTAMP)", companyId));
         assertThrows(Exception.class, () -> jdbc.update("UPDATE project_notifications SET category = 'GOSSIP'"));
         jdbc.update("INSERT INTO user_alerts (company_id, recipient_user_account_id, alert_type, severity, title, created_at) "
                 + "VALUES (?, 1, 'SESSION_NEW', 'INFO', 'New sign-in', CURRENT_TIMESTAMP)", companyId);
@@ -237,7 +246,11 @@ class SchemaMigrationTest {
         jdbc.update("INSERT INTO project_build_file_names (project_build_files_id, file_name, position) "
                 + "VALUES (1, 'package.json', 0)");
         jdbc.update("INSERT INTO project_notifications (project_notification_id, created_at, notification_type, "
-                + "shared_project_id, title) VALUES (1, CURRENT_TIMESTAMP, 'ANNOUNCEMENT', 1, 'Hello')");
+                + "shared_project_id, title, new_commit_id) VALUES (1, CURRENT_TIMESTAMP, 'MAIN_UPDATED', 1, 'main updated', "
+                + "'" + "c".repeat(40) + "')");
+        jdbc.update("INSERT INTO project_notifications (project_notification_id, created_at, notification_type, "
+                + "shared_project_id, title, body, created_by_user_account_id) VALUES (2, CURRENT_TIMESTAMP, 'ANNOUNCEMENT', "
+                + "1, 'Hello', 'Welcome', 1)");
         jdbc.update("INSERT INTO project_notification_changed_paths (changed_path, project_notification_id) "
                 + "VALUES ('src/a.txt', 1)");
         jdbc.update("INSERT INTO user_notification_read_markers (last_read_notification_id, shared_project_id, "

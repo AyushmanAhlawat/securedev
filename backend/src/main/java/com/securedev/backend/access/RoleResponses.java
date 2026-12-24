@@ -17,12 +17,13 @@ public final class RoleResponses {
      * @param grantable    may the caller give this role to someone (no escalation)
      */
     public record RoleResponse(String role, Long customRoleId, String name, boolean builtIn, List<String> permissions,
-                               long memberCount, boolean grantable) {
+                               long memberCount, boolean grantable, String rank) {
     }
 
     public record RolesResponse(List<PermissionResponse> permissions, List<RoleResponse> roles) {
     }
 
-    public record CustomRoleRequest(String name, List<String> permissions) {
+    /** @param rank ADMIN, DEVELOPER (default) or VIEWER; never above the caller's own rank (Feature M) */
+    public record CustomRoleRequest(String name, List<String> permissions, String rank) {
     }
 }

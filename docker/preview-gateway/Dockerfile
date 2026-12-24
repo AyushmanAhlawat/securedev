@@ -11,6 +11,23 @@ FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28
 
 USER root
 
+# Go-live rule (docs/deploy-checklist.md §4.3, 24 Dec): the packages Trivy flags (HIGH/CRITICAL with a fix) at exact
+# versions, never a floating "apk upgrade". nginx and its (unused, but installed) modules come from nginx.org's own
+# Alpine repository, as in the base image, verified with the nginx.org key the image already holds; the rest from
+# Alpine 3.24 main (signed by Alpine). Alpine keeps only the newest build of a package, so these are the fixed
+# versions or newer; a later bump fails the build instead of floating. The nginx.org repository line is removed
+# again. Remove this layer once the pinned upstream base ships the fixes (re-scan with docker/scan-images.sh).
+RUN set -eu; \
+    echo "https://nginx.org/packages/alpine/v3.24/main" >> /etc/apk/repositories; \
+    apk add --no-cache \
+        'nginx=1.30.9-r1' 'nginx-module-geoip=1.30.9-r1' 'nginx-module-image-filter=1.30.9-r1' \
+        'nginx-module-njs=1.30.9.1.0.3-r1' 'nginx-module-xslt=1.30.9-r1' \
+        'brotli-libs=1.2.1-r0' 'libxml2=2.13.9-r5' 'libxslt=1.1.43-r4' 'libexpat=2.11.0-r0' \
+        'libcrypto3=3.5.10-r0' 'libssl3=3.5.10-r0' 'busybox=1.37.0-r35' 'busybox-binsh=1.37.0-r35' \
+        'ssl_client=1.37.0-r35' 'curl=8.23.0-r0' 'libcurl=8.23.0-r0' 'musl=1.2.6-r3' 'musl-utils=1.2.6-r3' \
+        'zlib=1.4-r0'; \
+    sed -i '\#nginx.org/packages#d' /etc/apk/repositories
+
 # Only our config: no default site, no entrypoint scripts (nothing is rendered at start).
 RUN set -eu; \
     rm -f /etc/nginx/conf.d/*.conf; \

@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Feature O5: one company with a row of everything a company owns — users (every built-in role and a custom one),
  * invite, GitHub installation, project with members, workspace (with files), container, setup run, service
- * failure, package request, branch, announcement, alert, audit, sessions, editor settings, view state, anti-leak,
+ * failure, package request, branch, project message, alert, audit, sessions, editor settings, view state, anti-leak,
  * preview, build-file, toolchain and service settings, test definition, gate mode and a test run (Feature T). Built twice (A and B) by the isolation tests.
  */
 final class TwoCompanyFixture {
@@ -130,9 +130,10 @@ final class TwoCompanyFixture {
                 "{\"customRoleId\":" + customRoleId + "}", 200);
         Long inviteId = idOf(sendJson(ownerSession, post("/api/v1/invites"), "{\"email\":\"invitee-" + tag
                 + "@example.com\",\"role\":\"DEVELOPER\",\"projects\":[]}", 201), "$.inviteId");
-        Long announcementId = idOf(sendJson(ownerSession, post("/api/v1/projects/{id}/announcements", projectId),
-                "{\"title\":\"news-" + tag + "\",\"body\":\"secret-of-" + tag + "\",\"category\":\"NOTICE\"}", 201),
-                "$.announcementId");
+        // Feature M: a project-channel message (was an announcement before V13); its id is {N} in the matrix.
+        Long announcementId = idOf(sendJson(ownerSession, post("/api/v1/messages"),
+                "{\"level\":\"INFO\",\"audience\":\"PROJECT\",\"projectId\":" + projectId
+                        + ",\"subject\":\"news-" + tag + "\",\"body\":\"secret-of-" + tag + "\"}", 201), "$.messageId");
         sendJson(ownerSession, put("/api/v1/projects/{id}/anti-leak-settings", projectId),
                 "{\"copyLineLimit\":7,\"watermarkEnabled\":true,\"bulkReadThreshold\":77}", 200);
         sendJson(ownerSession, put("/api/v1/projects/{id}/preview-settings", projectId), "{\"previewEnabled\":true}", 200);

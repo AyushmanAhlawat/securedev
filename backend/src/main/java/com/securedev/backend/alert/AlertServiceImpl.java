@@ -34,9 +34,10 @@ import java.util.stream.Collectors;
 @Service
 public class AlertServiceImpl implements AlertService {
 
-    static final Duration RETENTION = Duration.ofDays(90);
+    /** System alerts: securedev.alerts.retention (default 90 days). */
+    private final Duration retention;
     static final int DEFAULT_PAGE = 30;
-    static final int MAX_PAGE = 100;
+    static final int MAX_PAGE = 50;
 
     private final AlertRepository alertRepository;
     private final UserAccountRepository userAccountRepository;
@@ -50,7 +51,10 @@ public class AlertServiceImpl implements AlertService {
     public AlertServiceImpl(AlertRepository alertRepository, UserAccountRepository userAccountRepository,
                             ProjectMemberRepository projectMemberRepository, PermissionService permissionService,
                             CurrentUserProvider currentUserProvider, CompanyContext companyContext,
-                            PlatformTransactionManager transactionManager) {
+                            PlatformTransactionManager transactionManager,
+                            @org.springframework.beans.factory.annotation.Value("${securedev.alerts.retention:90d}")
+                            Duration retention) {
+        this.retention = retention;
         this.alertRepository = alertRepository;
         this.userAccountRepository = userAccountRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -157,6 +161,6 @@ public class AlertServiceImpl implements AlertService {
     @Override
     @Transactional
     public int deleteExpired() {
-        return alertRepository.deleteCreatedBefore(clock.instant().minus(RETENTION));
+        return alertRepository.deleteCreatedBefore(clock.instant().minus(retention));
     }
 }

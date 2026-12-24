@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import type { CursorPage } from "@/api/messages";
 import type { Project } from "@/api/projects";
 
 export type WorkspaceStatus = "NONE" | "PREPARING" | "READY" | "RUNNING" | "STOPPED" | "FAILED";
@@ -27,8 +28,7 @@ export type HomeProject = {
 export type UpdateItem = {
   id: number;
   sharedProjectId: number;
-  type: "MAIN_UPDATED" | "ANNOUNCEMENT";
-  category: "BREAKING" | "RELEASE" | "NOTICE" | null;
+  type: "MAIN_UPDATED";
   title: string;
   body: string | null;
   commitCount: number | null;
@@ -38,7 +38,7 @@ export type UpdateItem = {
   read: boolean;
 };
 
-export type ActivityItem = { type: string; projectId: number | null; projectName: string | null; actorName: string | null; occurredAt: string };
+export type ActivityItem = { id: number; type: string; projectId: number | null; projectName: string | null; actorName: string | null; occurredAt: string };
 
 export type Home = {
   resume: { workspaceId: string; projectId: number; projectName: string; workspaceStatus: WorkspaceStatus; lastActiveAt: string } | null;
@@ -56,8 +56,21 @@ export type Home = {
 /** Home dashboard: one call, already filtered by the server for the signed-in member. */
 export const homeApi = {
   get: (signal?: AbortSignal) => api.get<Home>("/api/v1/home", signal),
-  /** Updates (default-branch changes and announcements) read up to this id. */
+  /** Updates (default-branch changes) read up to this id. */
   markUpdatesRead: (upToId: number) => api.post<{ unreadCount: number }>("/api/v1/me/notifications/read", { upToId }),
+  /** Recent activity, one keyset page (MINE, or TEAM with audit.view). */
+  activity: (scope: "MINE" | "TEAM", cursor: string | null, size: number, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ scope, size: String(size) });
+    if (cursor) params.set("cursor", cursor);
+    return api.get<CursorPage<ActivityItem>>(`/api/v1/home/activity?${params.toString()}`, signal);
+  },
+  /** Updates as a cursor page (the feed pages by id: beforeId). */
+  updates: async (cursor: string | null, size: number, signal?: AbortSignal): Promise<CursorPage<UpdateItem>> => {
+    const params = new URLSearchParams({ limit: String(size) });
+    if (cursor) params.set("beforeId", cursor);
+    const page = await api.get<{ items: UpdateItem[]; nextBeforeId: number | null }>(`/api/v1/me/notifications?${params.toString()}`, signal);
+    return { items: page.items, nextCursor: page.nextBeforeId === null ? null : String(page.nextBeforeId) };
+  },
 };
 
 /** What the project access dialog needs from a Home project row. */

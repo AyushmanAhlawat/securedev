@@ -13,6 +13,9 @@ Done earlier: O3 invite/accept, withdraw, developer home, custom role (23 Dec); 
 Connect GitHub with secureDevUser1's installation. W-B1 server path re-checked live through the API on 24 Dec.
 
 ## Not in the session
+- [ ] **Feature M in a browser:** inbox tabs with many project channels on a narrow window (the strip scrolls, the page
+      never widens); compose as a developer to the owner (INFO only, "N more today"), as a custom role with
+      messages.important; mute a channel; copy over the limit in a message is stopped; `/alerts` lands on the inbox.
 - [ ] **Re-invite DM Infotech, then delete the legacy sign-in** (#9, deferred 24 Dec). State on 24 Dec: both
       DM Infotech accounts (AyushmanAhlawat, secureDevUser1) are INVITED without password/authenticator; the first
       re-invites went to Demo Company 1 by mistake. Steps: legacy GitHub sign-in as AyushmanAhlawat (header must say
